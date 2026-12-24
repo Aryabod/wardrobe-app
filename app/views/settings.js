@@ -170,9 +170,11 @@ function limits() {
 
 function backup() {
   const status = h('p', { className: 'note', role: 'status', textContent: 'One file with all items, photos, wears and settings. Loading it adds what is missing here and keeps the settings you already changed.' });
+  // What went wrong stays here, in place of the progress.
+  const work = (control, action) => run(control, () => action().catch((e) => { status.textContent = problem(e); }));
   const saving = h('button', {
     textContent: 'Save a backup',
-    onclick: () => run(saving, async () => {
+    onclick: () => work(saving, async () => {
       const missing = await saveBackup((i, n) => { status.textContent = `Reading photo ${i} of ${n}…`; });
       status.textContent = missing ? `Saved, but photos are missing: ${missing}. Try again for a complete backup.` : 'Backup saved.';
     }),
@@ -184,7 +186,7 @@ function backup() {
     onchange: () => {
       const [picked] = file.files;
       if (!picked) return;
-      run(file, async () => {
+      work(file, async () => {
         file.value = '';
         const { added, failed, missing, error } = await loadBackup(picked, (i, n) => { status.textContent = `Adding ${i} of ${n}. Keep this page open.`; });
         status.textContent = [

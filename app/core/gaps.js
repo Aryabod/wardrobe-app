@@ -32,7 +32,7 @@ export function wardrobeGaps(items, occasions, season) {
 
   const rows = Object.entries(occasions).flatMap(([occasion, allowed]) =>
     Object.entries(KINDS).map(([kind, { slots, want }]) => ({
-      kind, occasion, want, have: count(slots, (item) => allowed.includes(item.formality)),
+      kind, occasion, want, have: count(slots, (item) => suitsOccasion(item, allowed)),
     })));
   if (LAYER_SEASONS.includes(season)) {
     const warmEnough = (item) => season !== 'winter' || item.warmth === 'warm';

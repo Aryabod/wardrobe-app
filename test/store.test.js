@@ -160,6 +160,10 @@ test('loading a backup shows why it failed and which photos are missing', async 
   input.onchange();
   await new Promise((resolve) => { setTimeout(resolve, 20); });
   assert.match(status.textContent, /^2 added, 1 failed\. Photo storage is full\..*Photos missing in this file: navy jeans, lookbook photo\.$/);
+  input.files = [new Blob(['cut off'])];
+  input.onchange();
+  await new Promise((resolve) => { setTimeout(resolve, 20); });
+  assert.equal(status.textContent, 'This file is damaged or not a backup.');
   store.state.ready = false;
   apis.assets.upload = upload;
   globalThis.document = document;

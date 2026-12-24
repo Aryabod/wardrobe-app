@@ -10,7 +10,6 @@ import { wardrobeGaps, runningLow } from './core/gaps.js';
 import { verdict } from './core/buying.js';
 import { cleanTags, text } from './core/tags.js';
 import { readPieces, similarItems } from './core/examples.js';
-import { cutOut } from './cutout.js';
 import { weatherPrompt, outfitPrompt, shoppingPrompt, buyPrompt, describePrompt, STYLE_NOTES_PROMPT } from './prompts.js';
 
 const LOOKBOOK_PHOTOS = 6;
@@ -178,7 +177,7 @@ export async function findIdeas(tier) {
       price: Math.round(Number(idea.price)),
     }));
   if (!ideas.length) throw new Error('No ideas within this budget. Try again or pick another tier.');
-  await changeDaily('shopping', (saved) => ({ ...saved, [tier.name]: { ideas, date: localDate() } }));
+  await changeDaily('shopping', (saved) => ({ ...saved, [tier.name]: { ideas } }));
 }
 
 // Splits a description into pieces of clothing. Nothing is saved.
@@ -207,6 +206,6 @@ export async function checkPiece(file) {
     goesWith,
     ...verdict(similar.length, goesWith.length),
     why: text(answer.why, 240),
-    picture: await cutOut(blob).catch(() => null) ?? blob,
+    picture: blob,
   };
 }

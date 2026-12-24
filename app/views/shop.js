@@ -53,8 +53,7 @@ let photoShown = '';
 function showCheck({ tags, picture, title, text, why, similar, goesWith }) {
   URL.revokeObjectURL(photoShown);
   photoShown = URL.createObjectURL(picture);
-  // Only a cut-out is something else than a JPEG.
-  const photo = h('img', { src: photoShown, className: picture.type === 'image/jpeg' ? 'checked' : 'checked cut', alt: label(itemName(tags)) });
+  const photo = h('img', { src: photoShown, className: 'checked', alt: label(itemName(tags)) });
   $('check-result').replaceChildren(photo, h('p', {}, h('b', { className: 'verdict', textContent: title })),
     h('p', { textContent: text }), why && h('p', { className: 'soft', textContent: why }));
   $('check-more').replaceChildren(...[shelf('Already yours', similar), shelf('Goes with', goesWith.slice(0, 6))].filter(Boolean));

@@ -54,9 +54,9 @@ export async function askJson(prompt, options, waits = []) {
   }
 }
 
-export async function ask(prompt, options = {}) {
+// Asks about photos and resolves to plain text.
+export async function ask(prompt, options) {
   const sample = await use('sample');
-  if (!options.images) return (await sample(prompt, options)).text;
   const { images: allowed } = await sample.limits();
   if (!allowed) throw Object.assign(new Error('Photos cannot be read here'), { code: 'unavailable' });
   return (await sample(prompt, { ...options, images: options.images.slice(0, allowed.maxCount) })).text;

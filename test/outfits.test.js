@@ -89,11 +89,11 @@ test('"Not this" rejects the main pieces and never leaves you without clothes', 
   assert.deepEqual(withoutRejected(all, [tee, shirt].map((i) => i.id)), all, 'all tops rejected, so they return');
 });
 
-test('gaps list what is missing, most lacking first', () => {
+test('gaps list what is missing, most lacking first, by what an outfit may use', () => {
   const office = { office: OCCASIONS.office };
   const smart = { formality: 'smart-casual' };
   const items = [
-    item('shirt', smart), item('shirt', smart), item('trousers', smart), item('jacket'),
+    item('shirt', smart), item('shirt', smart), item('jeans'), item('joggers', { formality: 'very-casual' }), item('jacket'),
     item('shoes', { ...smart, seasons: ['summer'] }),
   ];
   assert.deepEqual(wardrobeGaps(items, office, 'winter'), [
