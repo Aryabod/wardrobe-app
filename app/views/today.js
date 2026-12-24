@@ -46,12 +46,13 @@ const findWeather = () => {
   }, (text) => { weatherProblem = text; });
 };
 const outfitKey = (plan = todayPlan()) => JSON.stringify([plan.date, plan.occasion, plan.style, plan.looks, weatherNow(), cleanItems().map((item) => item.id)]);
+const needsOutfit = (plan) => !wornFor(plan) && (!optionFor(plan) || hasNewClothes(plan));
 const findOutfit = () => {
   const key = outfitKey();
   return work('outfit', async () => {
     const issue = await suggest();
-    // "Not this" can come back to the same choices later. Without an outfit, asking again would not help.
-    if (optionFor(todayPlan())) tried.delete(key);
+    // "Not this" can come back to the same choices later. If an outfit is still needed, asking again would go on forever.
+    if (!needsOutfit(todayPlan())) tried.delete(key);
     return issue;
   }, (text) => { outfitProblem = text; });
 };
@@ -63,8 +64,7 @@ export function prepare() {
   if (city && !savedWeather() && once(weatherKey())) return findWeather();
   if (!typedItems().length || state.adding) return;
   const plan = todayPlan();
-  if (wornFor(plan) || (optionFor(plan) && !hasNewClothes(plan))) return;
-  if (once(outfitKey(plan))) findOutfit();
+  if (needsOutfit(plan) && once(outfitKey(plan))) findOutfit();
 }
 
 function weatherView() {

@@ -44,7 +44,8 @@ Everything in `app/` is published as one artifact, with `index.html` as its page
   "assets": {},
   "sample": { "images": true, "webSearch": true },
   "mcp": { "servers": [{ "server": "Google Calendar", "tools": ["list_events", "create_event", "update_event", "delete_event"] }] },
-  "downloads": {}
+  "downloads": {},
+  "ui": { "claims": "all" }
 }
 ```
 

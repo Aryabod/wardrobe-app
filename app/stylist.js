@@ -8,7 +8,7 @@ import { shortlist, readOutfits, plainOutfit, currentOption, rejectOption, swapC
 import { withoutRejected, suitable } from './core/outfits.js';
 import { wardrobeGaps, runningLow } from './core/gaps.js';
 import { similarItems, verdict } from './core/buying.js';
-import { cleanTags } from './core/tags.js';
+import { cleanTags, text } from './core/tags.js';
 import { readPieces } from './core/examples.js';
 import { cutOut } from './cutout.js';
 import { weatherPrompt, outfitPrompt, shoppingPrompt, buyPrompt, describePrompt, STYLE_NOTES_PROMPT } from './prompts.js';
@@ -208,7 +208,7 @@ export async function checkPiece(file) {
     similar,
     goesWith,
     ...verdict(similar.length, goesWith.length),
-    why: typeof answer.why === 'string' ? answer.why.trim().slice(0, 240) : '',
+    why: text(answer.why, 240),
     picture: await cutOut(blob).catch(() => null) ?? blob,
   };
 }

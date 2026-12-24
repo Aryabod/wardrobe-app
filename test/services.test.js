@@ -23,12 +23,13 @@ const apis = {
   mcp: { callTool: async (server, tool, input) => { calls.push(tool); return { payload: calendar[tool](input) }; } },
   sample: {
     limits: async () => ({ webSearch: true }),
-    json: async (prompt) => { prompts.push(prompt); if (answer instanceof Error) throw answer; return answer; },
+    json: async (prompt, { cache }) => { assert.equal(cache, false, 'trying again asks again'); prompts.push(prompt); if (answer instanceof Error) throw answer; return answer; },
   },
 };
 globalThis.claude = { use: async (name) => apis[name] ?? null };
 
-const { state } = await import('../app/store.js');
+const store = await import('../app/store.js');
+const { state } = store;
 const reminder = await import('../app/reminder.js');
 const stylist = await import('../app/stylist.js');
 
@@ -115,9 +116,9 @@ test('clothes added later ask for a new outfit, but not when they do not suit th
 
 test('when some wears cannot be saved, the outfit is kept, can be saved again and undone', async () => {
   state.items = ['shirt', 'jeans', 'sneakers'].map((type) => item(type, { formality: 'smart-casual' }));
-  const store = () => { for (const { id, ...data } of state.items) docs[`items/${id}`] = data; };
+  const keep = () => { for (const { id, ...data } of state.items) docs[`items/${id}`] = data; };
   const load = () => { state.items = state.items.map(({ id }) => ({ ...docs[`items/${id}`], id })); };
-  store();
+  keep();
   await stylist.suggest();
   const option = stylist.optionFor(stylist.todayPlan());
   const jeans = `items/${state.items[1].id}`;
@@ -168,6 +169,27 @@ test('undo keeps the wear of a piece that another outfit of today also has', asy
     assert.deepEqual(wears(), [0, 0, 0]);
   }
   await stylist.choose({ occasion: first });
+});
+
+test('undo of a second outfit takes back the wear after a wash in between', async () => {
+  const [shirt, jeans] = ['shirt', 'jeans'].map((type) => item(type));
+  state.items = [shirt, jeans];
+  for (const { id, ...data } of state.items) docs[`items/${id}`] = data;
+  const load = () => { state.items = state.items.map(({ id }) => ({ ...docs[`items/${id}`], id })); };
+  const [first, second] = Object.keys(state.settings.occasions);
+  for (const occasion of [first, second]) {
+    await stylist.choose({ occasion });
+    await store.washItems([shirt.id]);
+    load();
+    await stylist.wearOutfit({ ids: [shirt.id, jeans.id], title: '' });
+    load();
+  }
+  assert.deepEqual(state.items.map((i) => [i.wears, i.totalWears]), [[1, 2], [1, 1]]);
+  await stylist.undoWear(stylist.wornFor(stylist.todayPlan()));
+  load();
+  assert.deepEqual(state.items.map((i) => [i.wears, i.totalWears]), [[0, 1], [1, 1]]);
+  await stylist.choose({ occasion: first });
+  await stylist.undoWear(stylist.wornFor(stylist.todayPlan()));
 });
 
 test('"Not this" keeps finding outfits in a big wardrobe', async () => {
@@ -227,4 +249,41 @@ test('a piece in a shop is compared with what is owned', async () => {
   assert.equal((await stylist.checkPiece(new Blob(['x']))).title, 'Hard to combine');
   answer = { type: 'car' };
   await assert.rejects(stylist.checkPiece(new Blob(['x'])), /No piece/);
+});
+
+test('the page finds outfits by itself, starts over after all were rejected, and never asks forever', async () => {
+  let looks = 0;
+  const element = () => ({ dataset: {}, style: { setProperty() {} }, classList: { toggle() {} }, append() {}, replaceChildren() {}, setAttribute() {} });
+  globalThis.location = { hash: '' };
+  globalThis.document = {
+    createElement: element,
+    createElementNS: element,
+    getElementById: () => { if (++looks > 200) throw new Error('It asks forever'); return element(); },
+  };
+  const today = await import('../app/views/today.js');
+  const settle = () => { looks = 0; today.prepare(); return new Promise((resolve) => { setTimeout(resolve, 20); }); };
+  const option = () => stylist.optionFor(stylist.todayPlan());
+  const smart = { formality: 'smart-casual' };
+  const [top, second, jeans] = ['shirt', 'polo', 'jeans'].map((type) => item(type, smart));
+  answer = new Error('busy');
+  Object.assign(state, { ready: true, items: [top, second, jeans], settings: { ...state.settings, city: '' } });
+  // The same mild day in every season.
+  state.daily = { ...state.daily, weather: { date: localDate(), city: '', minC: 12, maxC: 18, rainChance: 0, sky: 'sun' } };
+  await stylist.choose({ occasion: 'daily', looks: {}, worn: {} });
+  for (let i = 0; i < 8; i++) {
+    await settle();
+    assert.ok(option(), `after ${i} times`);
+    await stylist.reject(option());
+  }
+
+  state.items = [top, jeans];
+  await stylist.choose({ looks: {} });
+  await settle();
+  assert.ok(option());
+  // The only top turns out to be a belt, and then trousers are added.
+  state.items = [{ ...top, type: 'belt' }, jeans, item('trousers', smart)];
+  assert.ok(stylist.hasNewClothes(stylist.todayPlan()));
+  await settle();
+  assert.ok(looks < 20);
+  state.ready = false;
 });
