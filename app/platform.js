@@ -1,8 +1,10 @@
 // Thin wrapper around the artifact runtime. Nothing else in the app touches it directly.
 
+const NAMES = { db: 'Your storage', assets: 'Photo storage', sample: 'Styling advice', mcp: 'The calendar', downloads: 'Saving files' };
+
 async function use(name) {
   const api = await globalThis.claude?.use(name);
-  if (!api) throw Object.assign(new Error(`${name} is not available here`), { code: 'unavailable' });
+  if (!api) throw new Error(`${NAMES[name]} is not available right now. Reload the page to try again.`);
   return api;
 }
 
@@ -11,9 +13,11 @@ export const collection = async (path) => (await use('db')).collection(path);
 
 export const photoUrl = (id) => `/_blob/${id}`;
 
-export async function compressPhoto(file, maxSide = 900) {
+const MAX_SIDE = 900;
+
+export async function compressPhoto(file) {
   const bitmap = await createImageBitmap(file).catch(() => { throw new Error('This photo could not be read.'); });
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
@@ -58,16 +62,14 @@ export async function askJson(prompt, options, waits = []) {
 export async function ask(prompt, options) {
   const sample = await use('sample');
   const { images: allowed } = await sample.limits();
-  if (!allowed) throw Object.assign(new Error('Photos cannot be read here'), { code: 'unavailable' });
+  if (!allowed) throw new Error('Photos cannot be read here.');
   return (await sample(prompt, { ...options, images: options.images.slice(0, allowed.maxCount) })).text;
 }
 
 export async function searchJson(prompt) {
   const sample = await use('sample');
   // Without this check the option is ignored and the answer comes from memory.
-  if (!(await sample.limits()).webSearch) {
-    throw Object.assign(new Error('Web search is not available here'), { code: 'unavailable' });
-  }
+  if (!(await sample.limits()).webSearch) throw new Error('Web search is not available here.');
   return sample.json(prompt, { webSearch: true, cache: false });
 }
 

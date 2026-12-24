@@ -1,8 +1,7 @@
-import { $, h, label, segments, picture, updatePicture, renderList, run, say, problem, twoTap } from '../ui.js';
+import { $, h, segments, picture, titleOf, updatePicture, renderList, run, say, problem, twoTap } from '../ui.js';
 import { state, laundryItems, rewearItems, washItems, wornItems } from '../store.js';
 import { toIron, reminderIsCurrent, syncReminder, wantedText } from '../reminder.js';
 import { localDate, nextSaturday } from '../core/dates.js';
-import { itemName } from '../core/vocabulary.js';
 import { empty, tileContent, updateTile } from './items.js';
 
 let part = 'laundry';
@@ -20,6 +19,7 @@ function updateButtons() {
   $('select-all').textContent = count === boxes().length ? 'Select none' : 'Select all';
 }
 
+let timer;
 let syncing = false;
 let syncProblem = '';
 let attempted = '';
@@ -27,12 +27,15 @@ let attempted = '';
 const listKey = () => `${localDate()} ${wantedText()}`;
 
 async function sync() {
+  clearTimeout(timer);
   syncing = true;
   syncProblem = '';
   attempted = listKey();
   renderCare();
   try {
     await syncReminder();
+    // So a list that changes back later is saved again.
+    attempted = '';
   } catch (e) {
     syncProblem = problem(e);
   }
@@ -41,17 +44,17 @@ async function sync() {
   keepReminder();
 }
 
-let timer;
 // Updates the calendar a moment after the list last changed. A failed list is tried again only by hand.
 export function keepReminder() {
   clearTimeout(timer);
-  if (!state.ready || syncing || reminderIsCurrent() || attempted === listKey()) return;
+  // Of two open devices, only the one in use does this.
+  if (!state.ready || document.hidden || syncing || reminderIsCurrent() || attempted === listKey()) return;
   timer = setTimeout(sync, 3000);
 }
 
 function reminderText(count) {
   if (syncing) return 'Updating your calendar…';
-  if (syncProblem) return `The calendar was not updated. ${syncProblem}`;
+  if (syncProblem && !reminderIsCurrent()) return `The calendar was not updated. ${syncProblem}`;
   if (!count) return 'No reminder needed this week.';
   return reminderIsCurrent() ? 'In your calendar for Saturday at 9:00.' : 'Not in your calendar yet.';
 }
@@ -75,14 +78,14 @@ export function renderCare() {
   const day = new Date(`${nextSaturday(localDate())}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   $('iron-day').textContent = day;
   $('reminder-text').textContent = reminderText(iron.length);
-  $('reminder-again').hidden = syncing || !iron.length || reminderIsCurrent();
+  $('reminder-again').hidden = syncing || reminderIsCurrent();
   $('iron-list').hidden = !iron.length;
   renderList(
     $('iron-list'),
     iron,
     (item) => h('li', { className: 'row thumb' }, h('span'), picture(item)),
     (el, item) => {
-      el.firstChild.textContent = label(itemName(item));
+      el.firstChild.textContent = titleOf(item);
       updatePicture(el, item);
     },
   );

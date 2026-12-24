@@ -1,9 +1,9 @@
-import { $, h, capital, label, picture, problem, run } from '../ui.js';
+import { $, h, capital, picture, problem, run, titleOf } from '../ui.js';
 import { bar, choice, fill } from '../sheets.js';
 import { icon } from '../icons.js';
 import { state, cleanItems, laundryItems, typedItems } from '../store.js';
 import { choicesFor, choose, hasNewClothes, lookUpWeather, lowNow, optionFor, reject, saveWears, savedWeather, suggest, swap, todayPlan, undoWear, unsavedWears, wearOutfit, weatherNow, wornFor } from '../stylist.js';
-import { TYPES, itemName } from '../core/vocabulary.js';
+import { TYPES } from '../core/vocabulary.js';
 import { isCutOut } from '../core/examples.js';
 import { inOrder, layOut } from '../core/outfits.js';
 import { localDate } from '../core/dates.js';
@@ -11,7 +11,11 @@ import { PHOTO_TIP, pickClothes, tileContent, updateTile } from './items.js';
 import { openEditor } from './editor.js';
 
 export const compact = () => location.hash === '#widget';
-const openTab = (name) => document.querySelector(`nav [data-tab=${name}]`).click();
+const openTab = (name) => {
+  // The compact view only has today's outfit.
+  if (compact()) location.hash = '';
+  document.querySelector(`nav [data-tab=${name}]`).click();
+};
 
 let busy = '';
 let weatherProblem = '';
@@ -57,7 +61,8 @@ const findOutfit = () => {
 
 // Fills in what today still misses: first the weather, then an outfit for it.
 export function prepare() {
-  if (!state.ready || busy || $('today').hidden) return;
+  // Of two open devices, only the one in use asks.
+  if (!state.ready || document.hidden || busy || $('today').hidden) return;
   const { city } = state.settings;
   if (city && !savedWeather() && once(weatherKey())) return findWeather();
   if (!typedItems().length || state.adding) return;
@@ -86,7 +91,7 @@ function weatherView() {
 
 // Lays the pieces out as an outfit when all of them are cut out, and as a grid of photos otherwise.
 function outfitPicture(items, onpick) {
-  const pieces = items.map((item) => h('button', { className: 'piece', ariaLabel: label(itemName(item)), onclick: () => onpick(item) }, picture(item)));
+  const pieces = items.map((item) => h('button', { className: 'piece', ariaLabel: titleOf(item), onclick: () => onpick(item) }, picture(item)));
   if (items.every(isCutOut)) {
     layOut(items).forEach((spot, i) => {
       ['left', 'top', 'width', 'height'].forEach((side, n) => { pieces[i].style[side] = `${spot[n]}%`; });
@@ -105,16 +110,16 @@ function outfitPicture(items, onpick) {
 
 function openSwap(option, piece) {
   const sheet = $('picker');
-  const old = itemName(piece);
+  const old = piece.name || titleOf(piece).toLowerCase();
   const [good, rest] = choicesFor(option, piece).map((items) => items.map((item) => {
     const el = h('button', { type: 'button', className: 'tile', onclick: () => run(el, async () => {
-      await swap(option, piece, item, { title: 'Your mix', why: `${label(itemName(item))} instead of the ${label(old).toLowerCase()}.`, tip: '' });
+      await swap(option, piece, item, { title: 'Your mix', why: `${titleOf(item)} instead of the ${old}.`, tip: '' });
       sheet.close();
     }) }, ...tileContent(item));
     updateTile(el, item);
     return el;
   }));
-  fill(sheet, bar('picker-title', `Swap ${label(old).toLowerCase()}`, sheet), h('div', { className: 'swaps' },
+  fill(sheet, bar('picker-title', `Swap ${old}`, sheet), h('div', { className: 'swaps' },
     good.length > 0 && h('div', { className: 'grid' }, ...good),
     rest.length > 0 && h('p', { className: 'label', textContent: 'Less suitable today' }),
     rest.length > 0 && h('div', { className: 'grid' }, ...rest),
@@ -138,7 +143,7 @@ function outfitCard(option, worn) {
   const undo = h('button', { className: 'text small', textContent: 'Undo', onclick: () => save(undo, () => undoWear(option)) });
   const left = worn && !saving ? unsavedWears(option) : [];
   const again = h('button', { className: 'text small', textContent: 'Save again', onclick: () => save(again, () => saveWears(left)) });
-  return h('article', { className: 'stage outfit' },
+  return h('article', { className: 'stage' },
     worn && h('div', { className: 'head' }, h('p', { className: 'worn' }, icon('check'), 'Wearing today'), option.before && undo),
     left.length > 0 && h('div', { className: 'head' }, h('p', { className: 'soft small', textContent: `Wears not saved yet: ${left.length}` }), again),
     h('h2', { textContent: option.title }),
@@ -170,7 +175,7 @@ const notice = (title, text, button) => h('div', { className: 'stage empty' }, i
   h('h2', { textContent: title }), h('p', { textContent: text }), button);
 
 function outfitView(plan) {
-  if (!state.ready) return h('div', { className: 'stage outfit' }, h('div', { className: 'wait' }, h('i'), h('i')));
+  if (!state.ready) return h('div', { className: 'stage' }, h('div', { className: 'wait' }, h('i'), h('i')));
   const worn = wornFor(plan);
   const option = worn ?? optionFor(plan);
   if (option && (worn || busy !== 'outfit')) return outfitCard(option, Boolean(worn));
@@ -180,7 +185,7 @@ function outfitView(plan) {
       h('button', { className: 'primary', textContent: 'Add clothes', onclick: () => { openTab('items'); pickClothes(); } }));
   }
   if (busy) {
-    return h('div', { className: 'stage outfit' }, h('h2', { textContent: 'Picking your outfit' }),
+    return h('div', { className: 'stage' }, h('h2', { textContent: 'Picking your outfit' }),
       h('div', { className: 'wait' }, h('i'), h('i')), h('p', { className: 'soft', textContent: 'This takes a few seconds.' }));
   }
   if (outfitProblem) {
@@ -194,7 +199,15 @@ function outfitView(plan) {
 
 function menu(key, title, values, current) {
   const el = choice({
-    title, className: 'menu', groups: [{ values }], text: capital, onchange: () => run(el, () => choose({ [key]: el.value })),
+    title,
+    className: 'menu',
+    groups: [{ values }],
+    text: capital,
+    onchange: async () => {
+      await run(el, () => choose({ [key]: el.value }));
+      // If saving failed, this puts the stored choice back.
+      el.value = todayPlan()[key];
+    },
   });
   el.value = current;
   return el;

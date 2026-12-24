@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { localDate, nextSaturday } from '../app/core/dates.js';
+import { addDays, localDate, nextSaturday } from '../app/core/dates.js';
 import { fakePage, item } from './helpers.js';
 
 const docs = {};
@@ -11,7 +11,8 @@ const ref = (path) => ({
 let events = [];
 const calls = [];
 const calendar = {
-  list_events: () => ({ events }),
+  // Only what is in the asked time, like the real one. Without a time, always.
+  list_events: ({ startTime, endTime }) => ({ events: events.filter((e) => !e.startTime || (e.endTime >= startTime && e.startTime <= endTime)) }),
   create_event: (input) => { events.push({ id: 'e1', ...input }); return { id: 'e1' }; },
   update_event: ({ eventId, ...input }) => Object.assign(events.find((e) => e.id === eventId), input),
   delete_event: ({ eventId }) => { events = events.filter((e) => e.id !== eventId); },
@@ -49,6 +50,11 @@ test('one calendar event follows the ironing list', async () => {
   await reminder.syncReminder();
   assert.equal(events.length, 2);
   assert.match(events[1].description, /blue button-up/);
+  // Moved by hand to the day after, it is still the one that is updated.
+  const sunday = addDays(nextSaturday(localDate()), 1);
+  Object.assign(events[1], { startTime: `${sunday}T11:00:00`, endTime: `${sunday}T11:30:00` });
+  await reminder.syncReminder();
+  assert.deepEqual([events.length, events[1].startTime], [2, `${sunday}T11:00:00`]);
   const before = reminder.wantedText();
   state.items = [shirt, { ...shirt, id: 'b', colour: 'olive' }];
   assert.notEqual(reminder.wantedText(), before);
@@ -57,11 +63,11 @@ test('one calendar event follows the ironing list', async () => {
   assert.equal(reminder.reminderIsCurrent(), false);
   await reminder.syncReminder();
   assert.deepEqual(events.map((e) => e.id), ['other']);
-  assert.deepEqual(calls.filter((tool) => tool !== 'list_events'), ['create_event', 'update_event', 'delete_event']);
+  assert.deepEqual(calls.filter((tool) => tool !== 'list_events'), ['create_event', 'update_event', 'update_event', 'delete_event']);
 });
 
 test('outfits are suggested, rejected, worn and dropped when the weather changes', async () => {
-  state.items = ['shirt', 'sweater', 'jeans', 'sneakers'].map((type) => item(type, { formality: 'smart-casual' }));
+  state.items = ['shirt', 'sweater', 'jeans', 'sneakers'].map((type) => item(type, { formality: 'smart-casual', warmth: 'light' }));
   for (const { id, ...data } of state.items) docs[`items/${id}`] = data;
   answer = new Error('busy');
   await stylist.suggest();
@@ -98,7 +104,7 @@ test('an outfit does not outlive its forecast when the next city has none', asyn
   answer = new Error('busy');
   await stylist.suggest();
   assert.ok(stylist.optionFor(stylist.todayPlan()));
-  state.settings = { ...state.settings, city: 'Bangkok' };
+  state.settings = { ...state.settings, city: 'Lima' };
   assert.equal(stylist.savedWeather(), null);
   assert.equal(stylist.optionFor(stylist.todayPlan()), undefined);
   state.settings = { ...state.settings, city: 'Oslo' };
@@ -343,4 +349,130 @@ test('the page finds outfits by itself, starts over after all were rejected, and
   await settle();
   assert.ok(looks < 20);
   state.ready = false;
+});
+
+test('a reminder that could not be saved is not called current, and the search covers its whole day', async () => {
+  const { update_event: update, list_events: list } = calendar;
+  const day = nextSaturday(localDate());
+  let asked;
+  state.items = [item('shirt', { needsIroning: true, washedOn: localDate() })];
+  state.daily = {};
+  events = [{ id: 'e9', summary: 'Ironing', description: 'Kept up to date by the Wardrobe app.' }];
+  calendar.list_events = (input) => { asked = input; return { events }; };
+  calendar.update_event = () => { throw new Error('offline'); };
+  await assert.rejects(reminder.syncReminder(), /offline/);
+  assert.equal(reminder.reminderIsCurrent(), false);
+  assert.equal(asked.startTime, `${localDate()}T00:00:00`, 'an event in the past reminds nobody');
+  assert.ok(asked.startTime <= `${day}T09:00:00` && asked.endTime >= `${day}T09:30:00`);
+  const { delete_event: remove } = calendar;
+  state.items = [];
+  state.daily = { reminder: { date: day, signature: 'old' } };
+  calendar.delete_event = () => { throw new Error('offline'); };
+  await assert.rejects(reminder.syncReminder(), /offline/);
+  assert.equal(reminder.reminderIsCurrent(), false);
+  Object.assign(calendar, { update_event: update, list_events: list, delete_event: remove });
+});
+
+test('only clean, suitable clothes are offered, also when the last occasion is gone', async () => {
+  const smart = { formality: 'smart-casual' };
+  state.daily = { today: { date: localDate(), occasion: 'removed', style: 'removed', looks: {}, worn: {} } };
+  delete docs['daily/today'];
+  assert.ok(Object.hasOwn(state.settings.occasions, stylist.todayPlan().occasion));
+  assert.ok(state.settings.styles.includes(stylist.todayPlan().style));
+  state.daily = { weather: { date: '2020-01-01', city: state.settings.city, minC: 1, maxC: 2 } };
+  assert.equal(stylist.savedWeather(), null, 'the forecast of another day');
+  state.settings = { ...state.settings, occasions: { office: ['formal'], daily: ['casual'] } };
+  const [shirt, second, trousers] = [item('shirt', { formality: 'formal' }), item('shirt', { formality: 'formal' }), item('trousers', { formality: 'formal' })];
+  state.items = [shirt, second, trousers, item('polo', { ...smart, colour: 'red', wears: 1 }), item('joggers', { formality: 'very-casual', colour: 'pink' })];
+  await stylist.choose({ occasion: 'office' });
+  answer = { outfits: [{ items: [1, 3] }] };
+  await stylist.suggest();
+  assert.doesNotMatch(prompts.at(-1), /^\d+\. (red|pink)/m);
+
+  const option = stylist.optionFor(stylist.todayPlan());
+  const piece = state.items.find((i) => i.type === 'shirt' && option.ids.includes(i.id));
+  const other = piece === shirt ? second : shirt;
+  assert.deepEqual(stylist.choicesFor(option, piece), [[other], []]);
+  await stylist.swap(option, piece, other, { title: 'Your mix' });
+  assert.ok(stylist.optionFor(stylist.todayPlan()).ids.includes(other.id));
+});
+
+test('undo works after a piece was deleted, and can be tried again when it failed', async () => {
+  const [shirt, jeans] = [item('shirt'), item('jeans')];
+  state.items = [shirt, jeans];
+  for (const { id, ...data } of state.items) docs[`items/${id}`] = data;
+  await stylist.wearOutfit({ ids: [shirt.id, jeans.id], title: '' });
+  const worn = () => stylist.wornFor(stylist.todayPlan());
+  delete docs[`items/${shirt.id}`];
+  await assert.rejects(stylist.undoWear(worn()), /Tap again/);
+  assert.ok(worn());
+  state.items = [jeans];
+  await stylist.undoWear(worn());
+  assert.equal(worn(), undefined);
+  assert.equal(docs[`items/${jeans.id}`].wears, 0);
+});
+
+test('the style is described from the newest photos that are there', async () => {
+  const { sample } = apis;
+  const { fetch } = globalThis;
+  let seen;
+  apis.sample = Object.assign(async (prompt, { images }) => { seen = await Promise.all(images.map((blob) => blob.text())); return { text: ' Plain. ' }; },
+    { limits: async () => ({ images: { maxCount: 9 } }) });
+  globalThis.fetch = async (url) => new Response(url);
+  state.lookbook = [['old', '2026-01-01'], [null, '2026-03-01'], ['new', '2026-02-01']].map(([photo, addedAt]) => ({ photo, addedAt }));
+  await stylist.describeLookbook();
+  assert.deepEqual(seen, ['/_blob/new', '/_blob/old']);
+  assert.equal(docs['settings/main'].styleNotes, 'Plain.');
+  Object.assign(apis, { sample });
+  globalThis.fetch = fetch;
+});
+
+test('a second calendar event from another device is cleaned up', async () => {
+  const mine = (id) => ({ id, summary: 'Ironing', description: 'Kept up to date by the Wardrobe app.' });
+  events = [mine('e7'), mine('e8')];
+  state.items = [item('shirt', { needsIroning: true, washedOn: localDate() })];
+  state.daily = {};
+  await reminder.syncReminder();
+  assert.deepEqual(events.map(({ id }) => id), ['e7']);
+  assert.match(events[0].description, /button-up/);
+  // Moved by hand to a day that is still to come, last week's event is not this week's.
+  events = [{ ...mine('old'), description: 'Kept up to date by the Wardrobe app for 2020-01-04.' }, ...events];
+  await reminder.syncReminder();
+  assert.deepEqual(events.map(({ id }) => id), ['old', 'e7']);
+  assert.doesNotMatch(events[0].description, /button-up/);
+  assert.match(events[1].description, new RegExp(`for ${nextSaturday(localDate())}\\.$`));
+  events = [];
+});
+
+test('advice that fails later does not replace an outfit that came with advice', async () => {
+  state.daily = {};
+  delete docs['daily/today'];
+  state.items = ['shirt', 'polo', 'jeans', 'sneakers'].map((type) => item(type, { warmth: 'light' }));
+  await stylist.choose({ occasion: 'daily', style: 'casual' });
+  answer = { outfits: [{ items: [1], title: 'Advised' }] };
+  await stylist.suggest();
+  answer = new Error('busy');
+  await stylist.suggest();
+  assert.equal(stylist.optionFor(stylist.todayPlan()).title, 'Advised');
+});
+
+test('a style is explained to the stylist, a style of your own is only named', async () => {
+  const { outfitPrompt } = await import('../app/prompts.js');
+  const line = (style) => outfitPrompt({ items: [], weather: {}, levels: [], style }).match(/^Style: .*$/m)[0];
+  assert.match(line('elegant'), /which means refined/);
+  assert.equal(line('my own'), 'Style: my own');
+});
+
+test('versions of a named piece are looked up on the web', async () => {
+  const { sample } = apis;
+  let options;
+  apis.sample = { limits: async () => ({ webSearch: true }), json: async (prompt, given) => { options = given; assert.match(prompt, /<name>Club jersey<\/name>/); return answer; } };
+  answer = { versions: [{ name: 'Club jersey 2026', colour: 'red', colour2: 'white', pattern: 'hoops', url: 'https://example.com/j' }] };
+  assert.deepEqual(await stylist.findVersions('Club jersey'), [
+    { name: 'Club jersey 2026', colour: 'red', colour2: 'white', pattern: 'hoops', link: 'https://example.com/j' },
+  ]);
+  assert.equal(options.webSearch, true);
+  answer = {};
+  await assert.rejects(stylist.findVersions('Club jersey'), /Nothing was found/);
+  apis.sample = sample;
 });

@@ -1,4 +1,4 @@
-import { $, h, label, problem, run, twoTap } from './ui.js';
+import { $, h, label, liftMessage, problem, run, twoTap } from './ui.js';
 import { icon } from './icons.js';
 
 // Lets a sheet close by tapping beside it or pulling its title bar down.
@@ -26,9 +26,7 @@ export function setupSheet(sheet) {
   sheet.addEventListener('touchend', ({ changedTouches }) => { if (from !== null) release(changedTouches[0].clientY - from); });
   sheet.addEventListener('touchcancel', () => release(0));
   // The message may have moved into this sheet, where it would stay hidden.
-  sheet.addEventListener('close', () => {
-    ([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body).append($('message'));
-  });
+  sheet.addEventListener('close', liftMessage);
 }
 
 export const bar = (id, title, sheet) => h('div', { className: 'bar' },
@@ -40,6 +38,7 @@ export function fill(sheet, ...content) {
   document.body.append($('message'));
   sheet.replaceChildren(...content.filter(Boolean));
   if (!sheet.open) sheet.showModal();
+  liftMessage();
 }
 
 function openPicker({ title, groups, text, swatch }, current, onpick) {
@@ -131,6 +130,8 @@ export function openForm({ title, content, saveText = 'Save', onsave, onsaved, r
         try {
           await onsave();
         } catch (e) {
+          // Closed in the meantime, so it is shown on the page instead.
+          if (!form.isConnected || !sheet.open) throw e;
           issue.textContent = problem(e);
           issue.hidden = false;
           return;
@@ -150,7 +151,7 @@ export function openForm({ title, content, saveText = 'Save', onsave, onsaved, r
   ...content,
   onremove && h('div', { className: 'group' }, twoTap({ type: 'button', className: 'danger', textContent: removeText }, 'Tap again to remove', async () => {
     await onremove();
-    sheet.close();
+    if (form.isConnected) sheet.close();
   })));
   fill(sheet, form);
 }

@@ -1,10 +1,11 @@
-import { $, h, label, picture, updatePicture, run, twoTap } from '../ui.js';
+import { $, h, label, picture, say, titleOf, updatePicture, run, twoTap } from '../ui.js';
 import { bar, choice, fill, readWears, showWears, wearChoice } from '../sheets.js';
 import { exampleOf } from '../core/examples.js';
 import { state, addOwnPhoto, changeItem, cutItem, removeItem, uncutItem, washItems, wearItem } from '../store.js';
-import { WARMTH, FORMALITY, SEASONS, COLOURS, itemName, typeName } from '../core/vocabulary.js';
+import { WARMTH, FORMALITY, SEASONS, COLOURS, typeName } from '../core/vocabulary.js';
 import { wearLimit } from '../core/laundry.js';
 import { TYPE_GROUPS, wearText } from './items.js';
+import { EXTRA_LOOKS, photoLink, readLook, showLook, versionFinder } from './versions.js';
 
 let openId = null;
 const find = () => state.items.find((item) => item.id === openId);
@@ -27,14 +28,20 @@ export function openEditor(id) {
   openId = id;
   const item = find();
   if (!item) return;
-  const seasonBoxes = SEASONS.map((season) => h('input', {
-    type: 'checkbox', id: `edit-${season}`, value: season,
+  // Each saves only itself, so a few can be tapped quickly after each other.
+  const seasons = h('fieldset', { className: 'seasons', ariaLabel: 'Seasons' }, ...SEASONS.map((season) => {
+    const box = h('input', {
+      type: 'checkbox',
+      id: `edit-${season}`,
+      onchange: async () => {
+        await run(box, () => changeItem(id, (stored) => ({
+          ...stored, seasons: SEASONS.filter((one) => (one === season ? box.checked : stored.seasons?.includes(one))),
+        })));
+        renderEditor();
+      },
+    });
+    return h('label', {}, box, label(season));
   }));
-  const seasons = h('fieldset', {
-    className: 'seasons',
-    ariaLabel: 'Seasons',
-    onchange: () => set(seasons, 'seasons', seasonBoxes.filter((box) => box.checked).map((box) => box.value)),
-  }, ...seasonBoxes.map((box) => h('label', {}, box, label(box.value))));
 
   const wore = h('button', { id: 'edit-wore', className: 'primary', textContent: 'Wore it today', onclick: () => run(wore, () => wearItem(id)) });
   const washed = h('button', {
@@ -43,7 +50,8 @@ export function openEditor(id) {
   });
   const remove = twoTap({ className: 'danger', textContent: 'Delete item' }, 'Tap again to delete the item and its photo', async () => {
     await removeItem(find());
-    $('editor').close();
+    // The next item can be open by now.
+    if (openId === id) $('editor').close();
   });
   const cut = h('input', {
     type: 'checkbox',
@@ -60,23 +68,38 @@ export function openEditor(id) {
   });
 
   const own = h('input', {
-    type: 'file',
-    accept: 'image/*',
-    id: 'edit-own',
-    onchange: () => {
-      const [file] = own.files;
-      if (!file) return;
-      ownText.textContent = 'Adding your photo…';
-      run(own, async () => {
-        try {
-          const saved = await addOwnPhoto(id, file);
-          // The photo is safe already. Without a cut-out it is shown as it is.
-          await cutItem(saved);
-        } finally {
-          own.value = '';
-          ownText.textContent = 'Add my photo';
-        }
-      });
+    type: 'file', accept: 'image/*', id: 'edit-own', onchange: () => addPhoto(own.files[0]),
+  });
+  function addPhoto(file) {
+    if (!file) return;
+    ownText.textContent = 'Adding your photo…';
+    run(own, async () => {
+      try {
+        const saved = await addOwnPhoto(id, file);
+        // The photo is safe already. Without a cut-out it is shown as it is.
+        await cutItem(saved);
+      } finally {
+        own.value = '';
+        ownText.textContent = 'Add my photo';
+      }
+    });
+  }
+  // Works everywhere in the sheet on a computer. A phone only offers Paste where text can be typed, so it gets a box.
+  $('editor').onpaste = (event) => {
+    const file = [...event.clipboardData.files].find(({ type }) => type.startsWith('image/'));
+    if (!file && event.target === pasteBox) say('There is no photo to paste. Save the picture to your photos, then tap "Add my photo".');
+    if (!file || item.photo || own.disabled) return;
+    event.preventDefault();
+    addPhoto(file);
+  };
+  const pasteBox = h('div', { className: 'paste', contentEditable: 'true', role: 'textbox', ariaLabel: 'Paste a photo here', oninput: () => pasteBox.replaceChildren() });
+  const name = h('input', {
+    type: 'text', id: 'edit-name', maxLength: 60, autocomplete: 'off', enterKeyHint: 'done', placeholder: 'None', onblur: renderEditor,
+    onchange: async () => {
+      // What was found belongs to the old name.
+      $('editor').querySelector('.versions')?.replaceChildren();
+      await run(name, () => changeItem(id, ({ link, ...stored }) => ({ ...stored, name: name.value.trim() || null })));
+      renderEditor();
     },
   });
   const ownText = h('span', { textContent: 'Add my photo' });
@@ -86,11 +109,15 @@ export function openEditor(id) {
     h('div', { id: 'edit-photo', className: 'frame' }, picture(item)),
     !item.photo && h('div', { className: 'head own' },
       h('span', { id: 'edit-example', className: 'soft small' }), h('label', { className: 'button' }, ownText, own)),
+    !item.photo && pasteBox,
+    !item.photo && h('div', { id: 'edit-finder' }, h('div', { id: 'edit-link' }), versionFinder(() => ({ ...find(), name: name.value.trim() }), (version) => changeItem(id, (stored) => ({ ...stored, ...version })))),
     h('p', { id: 'edit-wears', className: 'soft label' }),
     h('div', { className: 'actions' }, wore, washed),
     h('div', { className: 'group' },
+      h('label', { className: 'row name' }, h('span', { textContent: 'Name' }), name),
       pick('type', { title: 'Type', groups: TYPE_GROUPS, text: (type) => label(typeName(type)) }),
       pick('colour', { title: 'Colour', groups: [{ values: Object.keys(COLOURS) }], swatch: (colour) => COLOURS[colour] }),
+      ...Object.entries(EXTRA_LOOKS).map(([key, props]) => pick(key, { ...props, onchange: (el) => set(el, key, readLook(el.value)) })),
       pick('warmth', { title: 'Warmth', groups: [{ values: WARMTH }] }),
       pick('formality', { title: 'Formality', groups: [{ values: FORMALITY }] }),
       wearChoice({
@@ -112,16 +139,23 @@ export function openEditor(id) {
 
 // Shows what is stored, except in a field that is still saving.
 export function renderEditor() {
-  if (!openId) return;
+  // Closing takes the focus from the name field, which draws it once more.
+  if (!openId || !$('editor').open) return;
   const item = find();
   if (!item) return $('editor').close();
-  // Its own photo has just been added.
-  if (item.photo && $('edit-own')) return openEditor(openId);
-  $('editor-title').textContent = label(itemName(item));
+  // Its own photo has just been added. A name that is being typed is finished first.
+  if (item.photo && $('edit-own') && document.activeElement !== $('edit-name')) return openEditor(openId);
+  $('editor-title').textContent = titleOf(item);
   $('edit-wears').textContent = [wearText(item), item.totalWears && `${item.totalWears} in total`].filter(Boolean).join(', ');
   $('edit-wore').disabled = !item.type;
   const show = (id, prop, value) => { if (!$(id).matches(':disabled')) $(id)[prop] = value; };
   for (const key of ['type', 'colour', 'warmth', 'formality']) show(`edit-${key}`, 'value', item[key] ?? '');
+  for (const key of Object.keys(EXTRA_LOOKS)) show(`edit-${key}`, 'value', showLook(item[key]));
+  if (document.activeElement !== $('edit-name')) show('edit-name', 'value', item.name ?? '');
+  if ($('edit-finder')) {
+    $('edit-finder').hidden = !item.name;
+    $('edit-link').replaceChildren(...(item.link ? [photoLink(item.link)] : []));
+  }
   for (const season of SEASONS) show(`edit-${season}`, 'checked', item.seasons.includes(season));
   show('edit-ironing', 'checked', item.needsIroning);
   if ($('edit-cut')) show('edit-cut', 'checked', Boolean(item.cut));

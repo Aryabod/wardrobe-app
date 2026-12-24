@@ -9,7 +9,7 @@ import { TAG_PROMPT } from './prompts.js';
 const SETTINGS = 'settings/main';
 const itemPath = (id) => `items/${id}`;
 
-// daily holds results that can be made again: weather, today's outfits, the reminder and shopping ideas.
+// daily holds today's outfits and what was worn, and results that can be made again: weather, the reminder and shopping ideas.
 export const state = { items: [], lookbook: [], daily: {}, settings: DEFAULT_SETTINGS, ready: false, adding: false };
 
 let changed = () => {};
@@ -60,10 +60,16 @@ async function read(ref) {
   return snap;
 }
 
-// Reads the stored copy, edits it and writes it back, one change at a time per document.
+// One at a time per document, so a slow change can never bring back what was deleted after it.
+function queued(path, action) {
+  const next = (queues.get(path) ?? Promise.resolve()).catch(() => {}).then(action);
+  queues.set(path, next);
+  return next;
+}
+
+// Reads the stored copy, edits it and writes it back.
 function change(path, edit, { create = false } = {}) {
-  const previous = queues.get(path) ?? Promise.resolve();
-  const next = previous.catch(() => {}).then(async () => {
+  return queued(path, async () => {
     const ref = await platform.doc(path);
     const snap = await read(ref);
     if (!snap.exists && !create) throw new Error('This item was deleted');
@@ -71,14 +77,15 @@ function change(path, edit, { create = false } = {}) {
     await ref.set(data);
     return data;
   });
-  queues.set(path, next);
-  return next;
 }
 
 export const changeItem = (id, edit) => change(itemPath(id), edit);
-export const changeSetting = (key, edit) => change(SETTINGS, (stored) => ({
-  ...stored, [key]: edit(stored[key] ?? DEFAULT_SETTINGS[key]),
-}), { create: true });
+export const changeSetting = (key, edit) => change(SETTINGS, (stored) => {
+  const value = edit(stored[key] ?? DEFAULT_SETTINGS[key]);
+  // Another device can have removed the others in the meantime.
+  if (['occasions', 'styles', 'budgets'].includes(key) && !Object.keys(value).length) throw new Error('Keep at least one.');
+  return { ...stored, [key]: value };
+}, { create: true });
 
 export async function changeDaily(name, edit) {
   const data = await change(`daily/${name}`, edit, { create: true });
@@ -117,8 +124,15 @@ async function tag(id, blob) {
   }
   const tags = cleanTags(answer);
   if (!tags.type) throw new Error('The type was not recognised');
-  // A type picked by hand in the meantime stays, with everything else about the item.
-  await changeItem(id, (item) => (Object.hasOwn(TYPES, item.type ?? '') ? item : { ...item, ...tags }));
+  // Only a jersey is asked for its name. Any other name would be made up.
+  if (!['t-shirt', 'top'].includes(tags.type)) tags.name = null;
+  // What was filled in by hand in the meantime stays. With a type picked, that is everything.
+  const blank = cleanTags(null);
+  const open = (item, key) => key === 'type' || (String(item[key] ?? blank[key]) === String(blank[key])
+    // The second colour can be the one that was already picked as the first.
+    && !(key === 'colour2' && tags.colour2 === item.colour));
+  await changeItem(id, (item) => (Object.hasOwn(TYPES, item.type ?? '') ? item
+    : { ...item, ...Object.fromEntries(Object.entries(tags).filter(([key]) => open(item, key))) }));
 }
 
 export async function tagItem(item) {
@@ -140,7 +154,11 @@ export const addDescribed = ({ id, text, owned, ...item }) => savePhotoRow('item
 export async function addOwnPhoto(id, file) {
   const photo = await platform.uploadPhoto(await platform.compressPhoto(file));
   try {
-    await changeItem(id, ({ example, ...item }) => ({ ...item, photo }));
+    await changeItem(id, ({ example, ...item }) => {
+      // From another device, or while a backup was loading. The one that is there stays.
+      if (item.photo && item.photo !== photo) throw new Error('This piece already has a photo.');
+      return { ...item, photo };
+    });
   } catch (e) {
     if (!await dropUnused(itemPath(id), 'photo', photo)) throw e;
   }
@@ -164,13 +182,16 @@ async function dropUnused(path, key, photo) {
 export async function cutItem({ id, photo }) {
   const picture = await cutOut(await platform.readPhoto(photo));
   const cut = picture ? await platform.uploadPhoto(picture) : false;
+  let old;
   try {
-    await changeItem(id, (item) => ({ ...item, cut }));
+    await changeItem(id, (item) => { old = item.cut; return { ...item, cut }; });
   } catch (e) {
     if (!cut || !await dropUnused(itemPath(id), 'cut', cut)) throw e;
   }
+  if (old) await discard(old);
   return Boolean(cut);
 }
+
 // The item itself is saved by then, so a photo that stays behind is not worth an error.
 const discard = (photo) => platform.deletePhoto(photo).catch(() => {});
 
@@ -197,7 +218,7 @@ export async function savePhotoRow(collection, id, blob, data) {
 }
 
 async function removeRow(path, ...photos) {
-  await (await platform.doc(path)).delete();
+  await queued(path, async () => (await platform.doc(path)).delete());
   await Promise.all(photos.filter(Boolean).map(discard));
 }
 export const removeItem = ({ id, photo, cut }) => removeRow(itemPath(id), photo, cut);

@@ -14,13 +14,16 @@ const types = (outfit) => outfit?.map((i) => i.type);
 
 test('tags are limited to known values', () => {
   assert.deepEqual(cleanTags({
+    name: ' FC Barcelona\n home jersey ', colour2: 'dark red', pattern: 'Stripes',
     type: 'T-Shirt', colour: 'cream/beige', warmth: 'light', formality: 'Smart Casual', seasons: ['Summer', 'monsoon'], needsIroning: 'yes',
   }), {
+    name: 'FC Barcelona home jersey', colour2: 'red', pattern: 'stripes',
     type: 't-shirt', colour: 'cream', warmth: 'light', formality: 'smart-casual', seasons: ['summer'], needsIroning: false,
   });
   assert.deepEqual(['dark green', 'Gray', 'light blue', 'Light gold', 'charcoal', 'constructor'].map((colour) => cleanTags({ colour }).colour),
     ['green', 'grey', 'light-blue', 'light-gold', 'grey', null]);
   assert.equal(cleanTags(null).type, null);
+  assert.deepEqual(['null', 'N/A', ' ', 'Nonesuch FC'].map((name) => cleanTags({ name }).name), [null, null, null, 'Nonesuch FC']);
 });
 
 test('weather prefers warm items in the cold and light ones in the heat', () => {
@@ -110,8 +113,8 @@ test('clothes far from the occasion are left out, unless nothing else is there',
   const chinos = item('trousers', { formality: 'smart-casual' });
   const shirt = item('shirt', { formality: 'casual' });
   const parka = item('coat', { formality: 'very-casual' });
-  assert.deepEqual(suitable([joggers, chinos, shirt, parka], OCCASIONS.office), [chinos, shirt, parka]);
-  assert.deepEqual(suitable([joggers, shirt], OCCASIONS.office), [joggers, shirt]);
+  assert.deepEqual(suitable([joggers, chinos, shirt, parka], { weather: mild, allowed: OCCASIONS.office }), [chinos, shirt, parka]);
+  assert.deepEqual(suitable([joggers, shirt], { weather: mild, allowed: OCCASIONS.office }), [joggers, shirt]);
 });
 
 test('a warm coat is not added on a hot rainy day', () => {
@@ -140,4 +143,37 @@ test('washing is suggested only when it helps', () => {
   assert.deepEqual(runningLow([], [trousers], { gym: ['very-casual'] }, 'winter'), [], 'not for this occasion');
   const casual = [item('t-shirt'), item('t-shirt')];
   assert.deepEqual(runningLow(casual, [shirt], office, 'winter'), [], 'what an outfit may use counts as clean');
+});
+
+test('weather, season, occasion and last wear each change the ranking', () => {
+  const first = (better, worse, weather = mild) => {
+    const [good, bad] = [item('shirt', better), item('shirt', worse)];
+    assert.equal(rankItems([bad, good], { weather, allowed: ['casual'], today: '2026-12-22' })[0], good);
+  };
+  first({ warmth: 'warm' }, { warmth: 'light' }, cold);
+  first({ seasons: ['winter'] }, { seasons: ['summer'] });
+  first({ formality: 'casual' }, { formality: 'formal' });
+  first({ lastWorn: '2026-12-10' }, { lastWorn: '2026-12-21' });
+  first({ formality: 'smart-casual' }, { formality: 'casual', lastWorn: '2026-12-21' });
+  const inHeat = (season) => seasonScore(item('shirt', { seasons: [season] }), '2026-12-22', hot);
+  assert.deepEqual([inHeat('summer'), inHeat('autumn')], [1, 0.6], 'summer clothes in a hot place');
+  assert.equal(seasonScore(item('shirt', { seasons: ['winter'] }), '2026-07-01', cold), 1);
+});
+
+test('a cold morning alone asks for a coat, and only one', () => {
+  const [tee, jeans, coat, jacket] = ['t-shirt', 'jeans', 'coat', 'jacket'].map((type) => item(type));
+  const all = [tee, jeans, coat, jacket];
+  assert.deepEqual(completeOutfit([], all, { minC: 3, maxC: 14, rainChance: 0 }), [tee, jeans, coat]);
+  assert.deepEqual(completeOutfit([jacket], all, cold), [jacket, tee, jeans]);
+  assert.deepEqual(completeOutfit([tee, jeans, item('shirt'), item('shorts')], all, mild), [tee, jeans], 'one top, one pair of trousers');
+});
+
+test('a sweater counts as a top and a suit as trousers', () => {
+  const gaps = wardrobeGaps([item('sweater'), item('suit')], { daily: ['casual'] }, 'summer');
+  assert.deepEqual(gaps.map(({ kind, have }) => [kind, have]), [['shoes', 0], ['top', 1], ['bottom', 1]]);
+});
+
+test('a tag that is missing gets a value the scoring knows', () => {
+  const { warmth, formality } = cleanTags({ type: 'shirt', warmth: 'cosy' });
+  assert.deepEqual([warmth, formality], ['medium', 'casual']);
 });

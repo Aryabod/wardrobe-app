@@ -1,6 +1,7 @@
 import { $, h, capital, euro, label, problem, run } from '../ui.js';
 import { bar, openForm, readWears, showWears, textField, wearChoice } from '../sheets.js';
 import { state, changeSetting } from '../store.js';
+import { choose, todayPlan } from '../stylist.js';
 import { saveBackup, loadBackup } from '../backup.js';
 import { TYPES, FORMALITY, typeName } from '../core/vocabulary.js';
 import { TYPE_GROUPS } from './items.js';
@@ -38,7 +39,13 @@ function openNamed({ kind, key, all, beside, content = [], onsave, onremove }) {
   openForm({
     title: key ? `Edit ${kind}` : `New ${kind}`,
     content: [h('div', { className: 'pair' }, el, beside), ...content],
-    onsave: () => onsave(readName(input, all.filter((name) => name !== key))),
+    onsave: async () => {
+      const name = readName(input, all.filter((other) => other !== key));
+      const chosen = key && todayPlan()[kind] === key;
+      await onsave(name);
+      // Today stays on it under its new name.
+      if (chosen && name !== key) await choose({ [kind]: name });
+    },
     removeText: `Remove ${kind}`,
     // Outfits need at least one of each to work with.
     onremove: key && all.length > 1 ? onremove : null,
@@ -113,8 +120,8 @@ function budgets() {
       all: tiers.map((tier) => tier.name),
       beside: max.el,
       onsave: (name) => {
-        const price = Number(max.input.value.replace(',', '.'));
-        if (!(price > 0)) throw new Error('Enter a price above 0.');
+        const price = /^\d+([.,]\d\d?)?$/.test(max.input.value.trim()) ? Number(max.input.value.replace(',', '.')) : 0;
+        if (!price) throw new Error('Enter a price such as 80 or 29,99.');
         return changeSetting('budgets', (all) => [...all.filter((tier) => tier.name !== key), { name, max: price }].sort((a, b) => a.max - b.max));
       },
       onremove: () => changeSetting('budgets', (all) => all.filter((tier) => tier.name !== key)),

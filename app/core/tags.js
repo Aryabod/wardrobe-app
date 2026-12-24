@@ -1,4 +1,4 @@
-import { TYPES, WARMTH, FORMALITY, SEASONS, COLOURS, COLOUR_ALIASES } from './vocabulary.js';
+import { TYPES, WARMTH, FORMALITY, SEASONS, COLOURS, COLOUR_ALIASES, PATTERNS } from './vocabulary.js';
 
 // Text from outside the app, shortened. Anything else becomes empty.
 export const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
@@ -20,9 +20,16 @@ const pick = (value, allowed, fallback) => (allowed.includes(slug(value)) ? slug
 
 // Turns a tagging answer into values the app knows. type and colour are null when not recognised.
 export function cleanTags(raw) {
+  const name = text(raw?.name, 60).replace(/\s+/g, ' ');
+  const colour = cleanColour(raw?.colour);
+  const colour2 = cleanColour(raw?.colour2);
   return {
+    // Only for a piece that has a name of its own. On one line, since it goes into questions.
+    name: /^(null|none|unknown|n\/?a)?$/i.test(name) ? null : name,
     type: pick(raw?.type, Object.keys(TYPES), null),
-    colour: cleanColour(raw?.colour),
+    colour,
+    colour2: colour2 === colour ? null : colour2,
+    pattern: pick(raw?.pattern, PATTERNS, null),
     warmth: pick(raw?.warmth, WARMTH, 'medium'),
     formality: pick(raw?.formality, FORMALITY, 'casual'),
     // No seasons means all year.

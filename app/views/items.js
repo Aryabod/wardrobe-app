@@ -1,10 +1,10 @@
-import { $, h, label, segments, twoTap, picture, updatePicture, renderList, run, each, problem, say } from '../ui.js';
+import { $, h, segments, titleOf, twoTap, picture, updatePicture, renderList, run, each, problem, say } from '../ui.js';
 import { icon } from '../icons.js';
 import { state, addItem, addLook, cutItem, removeLook, tagItem, changeSetting, setAdding } from '../store.js';
 import { describeLookbook } from '../stylist.js';
 import { bar, fill } from '../sheets.js';
 import { exampleOf } from '../core/examples.js';
-import { TYPES, itemName } from '../core/vocabulary.js';
+import { TYPES } from '../core/vocabulary.js';
 import { inLaundry, wearLimit } from '../core/laundry.js';
 import { openEditor } from './editor.js';
 import { describeClothes } from './describe.js';
@@ -37,12 +37,12 @@ export const tileContent = (item) => [picture(item), h('b'), h('small')];
 
 export function updateTile(el, item) {
   updatePicture(el, item);
-  el.querySelector('b').textContent = label(itemName(item));
+  el.querySelector('b').textContent = titleOf(item);
   el.querySelector('small').textContent = wearText(item);
   el.toggleAttribute('data-example', Boolean(exampleOf(item)));
 }
 
-function updateItemTile(el, item) {
+export function updateItemTile(el, item) {
   updateTile(el, item);
   el.toggleAttribute('data-dirty', Boolean(item.type) && inLaundry(item, state.settings.limits));
 }
@@ -52,12 +52,13 @@ const createTile = (item) => h('button', { className: 'tile', onclick: () => ope
 
 export function itemTile(item) {
   const el = createTile(item);
+  el.dataset.id = item.id;
   updateItemTile(el, item);
   return el;
 }
 
 const createLook = (look) => h('div', { className: 'tile' }, picture(look), twoTap(
-  { className: 'text danger', textContent: 'Remove', ariaLabel: 'Remove photo' },
+  { className: 'text danger', textContent: 'Remove' },
   'Tap again',
   async () => {
     const last = state.lookbook.length === 1;
@@ -111,7 +112,15 @@ export function renderItems() {
   renderList($('looks'), newestFirst(state.lookbook), createLook, () => {});
 }
 
-async function work(list, verb, action, tip = '') {
+let running = Promise.resolve();
+// One list at a time, since they share the line that shows how far it is.
+function work(...args) {
+  const next = running.then(() => goThrough(...args));
+  running = next.catch(() => {});
+  return next;
+}
+
+async function goThrough(list, verb, action, tip = '') {
   busy = true;
   renderItems();
   const result = await each(list, (i, n) => { $('progress').textContent = `${verb} ${i} of ${n}. Keep this page open. ${tip}`; }, action);
@@ -127,17 +136,22 @@ async function redo(list, verb, action) {
   if (failed.length) say(`${failed.length} of ${list.length} had a problem. ${problem(failed[0].error)}`);
 }
 
-const cutAll = (list) => redo(list, 'Cutting out', async (item) => { await cutItem(item); });
+const cutAll = (list) => redo(list, 'Cutting out', async (item) => {
+  // It can be cut out, turned off or deleted by now.
+  if (uncut().some(({ id }) => id === item.id)) await cutItem(item);
+});
 
 // Stays until it is closed, since the photos in it are not saved anywhere.
 function showReport({ failed, issues }, total, again) {
   const names = failed.map(({ entry, place }) => `photo ${place}${entry.name ? ` (${entry.name})` : ''}`).join(', ');
-  const close = () => $('report').replaceChildren();
+  if (!failed.length && !issues.length) return;
+  const close = () => card.remove();
   const retry = h('button', { className: 'text', textContent: 'Try again', onclick: () => { close(); again(failed.map(({ entry }) => entry)); } });
-  $('report').replaceChildren(...failed.length || issues.length ? [h('div', { className: 'card' },
+  const card = h('div', { className: 'card' },
     failed.length > 0 && h('p', { textContent: `Not added, ${failed.length} of ${total}: ${names}. ${problem(failed[0].error)}` }),
     issues.length > 0 && h('p', { textContent: `Added without tags: ${issues.length}. ${problem(issues[0])}` }),
-    h('div', { className: 'actions' }, failed.length > 0 && retry, h('button', { className: 'text', textContent: 'Close', onclick: close })))] : []);
+    h('div', { className: 'actions' }, failed.length > 0 && retry, h('button', { className: 'text', textContent: 'Close', onclick: close })));
+  $('report').append(card);
 }
 
 async function addClothes(files) {
@@ -148,7 +162,7 @@ async function addClothes(files) {
   } finally {
     setAdding(false);
   }
-  // Afterwards, so a slow download of the cut-out tool never holds up saving photos.
+  // Afterwards, so a slow download of the cut-out tool never holds up saving these photos.
   const fresh = uncut().filter((item) => !here.has(item.id));
   if (fresh.length) await cutAll(fresh);
 }

@@ -1,6 +1,7 @@
 import { photoUrl } from './platform.js';
 import { exampleUrl } from './examples.js';
 import { exampleOf } from './core/examples.js';
+import { itemName } from './core/vocabulary.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -12,18 +13,19 @@ export function h(tag, props = {}, ...children) {
 }
 
 // What a picture shows: a stored photo, an example in the item's colour, or nothing.
-const shows = (item) => item.cut || item.photo || (exampleOf(item) ? `${exampleOf(item)} ${item.colour}` : '');
+const shows = (item) => item.cut || item.photo || (exampleOf(item) ? [exampleOf(item), item.colour, item.colour2, item.pattern].join(' ') : '');
 
 // A photo, an example when there is no photo, or an empty frame when there is no example either.
 export function picture(item) {
-  const { photo, cut, colour } = item;
+  const { photo, cut } = item;
   const example = exampleOf(item);
   let el;
-  if (cut || photo) el = h('img', { src: photoUrl(cut || photo), className: cut ? 'cut' : '', alt: '', loading: 'lazy' });
+  // Lazy comes first: Safari starts loading as soon as the address is set.
+  if (cut || photo) el = h('img', { loading: 'lazy', src: photoUrl(cut || photo), className: cut ? 'cut' : '', alt: '' });
   else if (example) {
     el = h('img', { className: 'cut', alt: '' });
     // Without the file the space stays empty, like a photo that does not load.
-    exampleUrl(example, colour).then((url) => { el.src = url; }, () => {});
+    exampleUrl(example, item).then((url) => { el.src = url; }, () => {});
   } else el = h('div', { className: 'blank' });
   el.dataset.shows = shows(item);
   return el;
@@ -40,7 +42,10 @@ export const capital = (value) => value.charAt(0).toUpperCase() + value.slice(1)
 export const euro = (price) => `€${Number.isInteger(price) ? price : price.toFixed(2)}`;
 
 // For the app's own words: "light-blue" reads as "Light blue", "t-shirt" and "button-up" stay.
-export const label = (value) => capital(value.replace(/-(?!shirt|up)/g, ' '));
+export const label = (value) => capital(value.replace(/(?<!\bt)-(?!up)/g, ' '));
+
+// How an item is called on the page. A name of its own stays as it was written.
+export const titleOf = (item) => item.name || label(itemName(item));
 
 const PROBLEMS = {
   rate_limited: 'Usage limit reached. Try again later.',
@@ -48,6 +53,10 @@ const PROBLEMS = {
   unavailable: 'Could not be reached. Check your connection and try again.',
   upstream_error: 'No answer came back. Try again.',
   invalid_json: 'No useful answer came back. Try again.',
+  empty_completion: 'No useful answer came back. Try again.',
+  images_unavailable: 'Photos cannot be read here.',
+  image_rejected: 'This photo could not be read. Try another one.',
+  session_expired: 'Sign in again, then reload the page.',
   quota_exceeded: 'Storage is full.',
   quota_or_state: 'Photo storage is full.',
   declined: 'The file was not saved.',
@@ -55,10 +64,12 @@ const PROBLEMS = {
 };
 export const problem = (e) => PROBLEMS[e?.code] ?? e?.message ?? 'Something went wrong. Try again.';
 
+// A modal dialog covers everything outside it. The last one is on top.
+export const liftMessage = () => ([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body).append($('message'));
+
 let timer;
 export function say(text) {
-  // A modal dialog covers everything outside it. The last one is on top.
-  ([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body).append($('message'));
+  liftMessage();
   $('message').textContent = text;
   $('message').hidden = false;
   clearTimeout(timer);

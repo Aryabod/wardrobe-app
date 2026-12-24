@@ -65,7 +65,9 @@ function addMissed(alpha, level, size, pixels) {
   const thick = spread(spread(missed, size, 0, 2), size, 1, 2);
   const core = spread(missed, size, 0, 5);
   for (const part of findParts(thick, size)) {
-    if (part.some((i) => core[i]) && middle(part.map((i) => level[i])) > 0.02) for (const i of part) alpha[i] = 255;
+    // An opening, such as inside a rolled belt, has the colour of the background itself.
+    const differs = middle(part.map(fromBackground)) > 12;
+    if (differs && part.some((i) => core[i]) && middle(part.map((i) => level[i])) > 0.02) for (const i of part) alpha[i] = 255;
   }
 }
 

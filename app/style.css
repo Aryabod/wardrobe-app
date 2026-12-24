@@ -71,7 +71,7 @@ nav [aria-current]{background:light-dark(rgb(0 0 0/.08),rgb(255 255 255/.16));co
 .head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .group{border-radius:18px;background:var(--card);margin:8px 0 24px;overflow:hidden}
 .row{position:relative;display:flex;align-items:center;gap:12px;min-height:52px;padding:4px 18px}
-.row+.row::before,ul+.row::before{content:"";position:absolute;top:0;left:18px;right:0;height:.5px;background:var(--line)}
+.row+.row::before{content:"";position:absolute;top:0;left:18px;right:0;height:.5px;background:var(--line)}
 .row>:first-child{flex:1}
 button.row{width:100%;border-radius:0;background:none;font-weight:400;text-align:start;transition:background .2s}
 button.row:active{transform:none;background:var(--fill)}
@@ -105,6 +105,7 @@ li+li .row::before{content:"";position:absolute;top:0;left:18px;right:0;height:.
 .note{padding:0 18px;margin:-14px 0 24px;font-size:14px;color:var(--soft)}
 .switch{flex:none;appearance:none;width:52px;height:32px;margin:0;border-radius:16px;background:var(--fill);cursor:pointer;transition:background .25s}
 .switch::after{content:"";display:block;width:28px;height:28px;margin:2px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgb(0 0 0/.25);transition:transform .3s var(--spring)}
+.switch:disabled{opacity:.45}
 .switch:checked{background:var(--good)}
 .switch:checked::after{transform:translateX(20px)}
 
@@ -157,7 +158,7 @@ img.cut{object-fit:contain!important;border-radius:0!important;background:none!i
 .lay img{width:100%;height:100%}
 .collage{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:18px}
 .collage .piece{grid-column:span var(--span,3);overflow:hidden;background:var(--fill)}
-.collage img{display:block;width:100%;aspect-ratio:var(--shape,4/5);object-fit:cover}
+.collage :is(img,.blank){display:block;width:100%;aspect-ratio:var(--shape,4/5);object-fit:cover}
 .hint{margin-top:12px}
 .why{margin-top:14px}
 .swaps .label{margin:20px 0 10px}
@@ -180,7 +181,7 @@ img.cut{object-fit:contain!important;border-radius:0!important;background:none!i
 .stage .verdict{font-size:21px}
 .button:has(input[type=file]){position:relative;display:inline-flex;margin-top:18px}
 #check{margin-bottom:24px}
-.stage+button{width:100%;margin-top:24px}
+.stage~button{width:100%;margin-top:24px}
 
 /* Empty states */
 .empty{padding:48px 24px;text-align:center;text-wrap:balance}
@@ -224,6 +225,19 @@ dialog #message{bottom:24px}
 #tag-untagged,#cut-uncut{width:100%;margin-bottom:16px}
 .row.thumb img,.row.thumb .blank{width:44px;height:56px;margin:6px 0;border-radius:10px;object-fit:cover;background:var(--fill)}
 .group>label.button{display:flex;width:100%;margin:0;border-radius:0;background:none;color:var(--tint);border-top:.5px solid var(--line)}
+/* Versions of a named piece, found on the web. */
+.finder>.text{padding:0 18px;min-height:48px}
+.versions{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:0 14px 14px;text-align:center}
+.versions:empty{display:none}
+.versions .tile{padding:10px;text-align:center}
+.versions .tile :is(img,.blank){height:110px}
+a.text{display:inline-flex;align-items:center;min-height:44px;color:var(--tint);text-decoration:none}
+#edit-finder{margin-bottom:14px}
+#edit-finder>*{padding:0}
+#edit-finder .finder>.text,#edit-link .text{padding:0 4px}
+.paste{margin-bottom:14px;padding:12px 18px;border:1px dashed var(--line);border-radius:18px;font-size:15px;color:var(--soft);caret-color:transparent}
+.paste:empty::before{content:"Or hold here to paste a photo"}
+.row.name input{flex:none;width:62%;min-height:44px;padding:0;border:0;background:none;outline:0;text-align:end;color:var(--soft)}
 #tiers .segments{margin:14px 0 0}
 dialog .actions{margin-bottom:20px}
 #edit-wears{padding:0 4px}
@@ -241,4 +255,4 @@ dialog .actions{margin-bottom:20px}
 .picks+div>.row{border-top:.5px solid var(--line)}
 .group>.danger:not(.row){color:var(--bad)}
 .card>.text{margin-left:-4px}
-.problem{margin:0 0 16px;padding:12px 18px;border-radius:18px;background:light-dark(#ffe5e5,#4a2020);color:light-dark(#a30010,#ffb3ae);font-size:15px;font-weight:600}
+.problem{position:sticky;top:74px;z-index:1;margin:0 0 16px;padding:12px 18px;border-radius:18px;background:light-dark(#ffe5e5,#4a2020);color:light-dark(#a30010,#ffb3ae);font-size:15px;font-weight:600}

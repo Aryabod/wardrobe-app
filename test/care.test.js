@@ -67,3 +67,16 @@ test('ironing list covers washes since last Saturday', () => {
   assert.deepEqual(ironingList(items, '2026-12-26'), [thisWeek, lastSaturday], 'still listed on ironing day');
   assert.deepEqual(ironingList(items, '2026-12-27'), [], 'cleared the day after');
 });
+
+test('just after midnight it is already the new day', () => {
+  const { TZ } = process.env;
+  process.env.TZ = 'Europe/Oslo';
+  assert.equal(localDate(new Date(2027, 0, 1, 0, 30)), '2027-01-01');
+  if (TZ === undefined) delete process.env.TZ;
+  else process.env.TZ = TZ;
+});
+
+test('the ironing list follows your own wear limits', () => {
+  const shirt = item('shirt', { needsIroning: true, washedOn: '2026-12-21', wears: 1 });
+  assert.deepEqual([ironingList([shirt], '2026-12-22', { shirt: 3 }), ironingList([shirt], '2026-12-22')], [[shirt], []]);
+});

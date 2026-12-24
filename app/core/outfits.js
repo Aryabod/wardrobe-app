@@ -1,6 +1,6 @@
 // Adapted from Wardrowbe's body-slot rules (MIT, see NOTICE).
 import { TYPES } from './vocabulary.js';
-import { isCold, isHot, isRainy, suitsOccasion } from './scoring.js';
+import { DAY_RULES, isChilly, isCold, isHot, isRainy, suitsDay } from './scoring.js';
 
 const REGIONS = ['upper', 'lower', 'feet'];
 const COVERS = {
@@ -11,8 +11,10 @@ const COVERS = {
   suit: ['lower'],
   footwear: ['feet'],
 };
+const LONG_SLEEVES = ['shirt', 'top', 'sweater', 'sweatshirt', 'hoodie', 'cardigan', 'blazer'];
 const BLOCKS = {
-  suit: ['bottom'],
+  // It comes with a jacket.
+  suit: ['bottom', 'mid'],
 };
 
 const slotOf = (item) => TYPES[item.type].slot;
@@ -21,6 +23,7 @@ const covers = (item) => COVERS[slotOf(item)] ?? [];
 const blocks = (item) => (slotOf(item) === 'accessory' ? [item.type] : BLOCKS[slotOf(item)] ?? [slotOf(item)]);
 
 const regionsOf = (items) => REGIONS.filter((region) => items.some((item) => covers(item).includes(region)));
+const longSleeved = (item) => LONG_SLEEVES.includes(item.type) && item.example !== 'short-sleeve-shirt';
 const clashes = (item, outfit) => outfit.some((worn) => blocks(worn).some((slot) => blocks(item).includes(slot)));
 
 // Keeps the first piece for each slot.
@@ -33,7 +36,7 @@ function fill(outfit, ranked, regions) {
   for (const item of ranked) {
     const missing = regions.filter((region) => !regionsOf(result).includes(region));
     const adds = covers(item);
-    if (adds.length && adds.every((region) => missing.includes(region)) && !clashes(item, result)) {
+    if (adds.length && adds.every((region) => missing.includes(region))) {
       result.push(item);
     }
   }
@@ -49,6 +52,14 @@ export function completeOutfit(picks, ranked, weather) {
   if (!regions.includes('upper') || !regions.includes('lower')) return null;
   const outfit = fill(start, ranked, regions);
   if (!outfit) return null;
+  if (isChilly(weather) && !outfit.some(longSleeved)) {
+    const warm = ranked.filter(longSleeved);
+    const over = warm.find((item) => !clashes(item, outfit));
+    // Without a sweater, a long-sleeved shirt takes the place of the short-sleeved one.
+    const instead = over ? null : warm.find((item) => slotOf(item) === 'base');
+    if (over) outfit.push(over);
+    else if (instead) outfit.splice(outfit.findIndex((item) => slotOf(item) === 'base'), 1, instead);
+  }
   if (isCold(weather) || isRainy(weather)) {
     const layer = ranked.find((item) => slotOf(item) === 'outer' && !clashes(item, outfit)
       && !(isHot(weather) && item.warmth === 'warm'));
@@ -58,20 +69,29 @@ export function completeOutfit(picks, ranked, weather) {
 }
 
 // "Not this" rejects what defines the look. Shoes, coats and accessories can come back.
-export const mainPieces = (outfit) => outfit.filter((item) => ['upper', 'lower'].some((r) => covers(item).includes(r)));
+export const mainPieces = (outfit) => [...tops(outfit), ...bottoms(outfit)];
 
-// Leaves out rejected items, unless that would leave nothing to wear on part of the body.
-export function withoutRejected(items, rejectedIds) {
+// The same, by part of the body.
+export const tops = (items) => items.filter((item) => covers(item).includes('upper'));
+export const bottoms = (items) => items.filter((item) => covers(item).includes('lower'));
+
+// Leaves out rejected items, unless that would leave nothing to wear on part of the body, or no long sleeves in the cold.
+export function withoutRejected(items, rejectedIds, weather = {}) {
   const kept = items.filter((item) => !rejectedIds.includes(item.id));
   const lost = regionsOf(items).filter((region) => !regionsOf(kept).includes(region));
-  return items.filter((item) => kept.includes(item) || covers(item).some((region) => lost.includes(region)));
+  const bare = isChilly(weather) && !kept.some(longSleeved);
+  return items.filter((item) => kept.includes(item) || (bare && longSleeved(item)) || covers(item).some((region) => lost.includes(region)));
 }
 
-// Leaves out what is far too casual or too formal, unless nothing else covers that part of the body.
-// Outer layers stay: being warm matters more.
-export const suitable = (items, allowed) => withoutRejected(items, items
-  .filter((item) => !suitsOccasion(item, allowed) && slotOf(item) !== 'outer')
-  .map((item) => item.id));
+// Leaves out what does not suit the day, unless nothing else covers that part of the body. One rule after the other,
+// so with nothing in the right style, the clothes still suit the weather.
+// Outer layers stay until another one suits the day, because being warm matters more. When it is not cold, too warm is wrong too.
+export function suitable(items, day) {
+  const coat = isHot(day.weather) || items.some((item) => slotOf(item) === 'outer' && suitsDay(item, day));
+  return DAY_RULES.reduce((left, suits) => withoutRejected(left, left
+    .filter((item) => !suits(item, day) && (coat || slotOf(item) !== 'outer' || (suits === DAY_RULES[0] && !isCold(day.weather))))
+    .map((item) => item.id), day.weather), items);
+}
 
 const ORDER = ['base', 'layered', 'hoodie', 'bottom', 'suit', 'mid', 'outer', 'footwear'];
 const place = (item) => (ORDER.indexOf(slotOf(item)) + ORDER.length + 1) % (ORDER.length + 1);

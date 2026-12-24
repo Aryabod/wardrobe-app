@@ -23,7 +23,6 @@ let trouble = '';
 
 function render() {
   const shown = compact() ? 'today' : tab;
-  document.body.dataset.tab = shown;
   document.body.classList.toggle('compact', compact());
   for (const name of Object.keys(TABS)) $(name).hidden = name !== shown;
   for (const button of document.querySelectorAll('nav button')) {

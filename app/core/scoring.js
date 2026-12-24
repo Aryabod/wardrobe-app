@@ -1,9 +1,15 @@
 // Adapted from Wardrowbe's item scorer (MIT, see NOTICE), using a warmth tag instead of materials.
-import { TYPES, FORMALITY, SEASONS } from './vocabulary.js';
+import { TYPES, FORMALITY, SEASONS, STYLES } from './vocabulary.js';
 import { daysBetween, season } from './dates.js';
 
 const COLD = 10;
 const HOT = 25;
+// Averages for the whole day.
+const CHILLY = 15;
+const BARE = 17;
+const MILD = 14;
+const FREEZING = 5;
+const TOO_WARM = 21;
 const WIDE_SWING = 8;
 const RAIN_LIKELY = 50;
 const REPEAT_DAYS = 7;
@@ -20,15 +26,26 @@ const FIT = {
 
 export const isRainy = (weather) => weather.rainChance > RAIN_LIKELY;
 export const isCold = (weather) => weather.minC < COLD;
+// Too cold for short sleeves under a coat.
+export const isChilly = (weather) => (weather.minC + weather.maxC) / 2 < CHILLY;
 export const isHot = (weather) => weather.maxC > HOT;
 
 function tempFit(item, temp) {
-  if (temp < COLD) return COLD_EXPOSED.includes(item.type) ? 0.05 : FIT.cold[item.warmth];
+  if (temp < COLD) return FIT.cold[item.warmth];
   return FIT[temp > HOT ? 'hot' : 'mild'][item.warmth];
 }
 
 export function weatherScore(item, weather) {
   const { minC, maxC } = weather;
+  const average = (minC + maxC) / 2;
+  if (COLD_EXPOSED.includes(item.type) && average < BARE) return 0.05;
+  // Too warm once it is mild, too thin in the frost.
+  if (TYPES[item.type].slot === 'outer') {
+    const { warmth } = item;
+    if (warmth === 'warm' ? average > MILD : average < (warmth === 'light' ? FREEZING : 0)) return 0.3;
+  }
+  const knit = ['layered', 'hoodie'].includes(TYPES[item.type].slot) && item.warmth !== 'light';
+  if (average > TOO_WARM && (knit || item.warmth === 'warm')) return 0.3;
   let score;
   if (maxC - minC >= WIDE_SWING) {
     let warmest = tempFit(item, maxC);
@@ -36,7 +53,7 @@ export function weatherScore(item, weather) {
     if (REMOVABLE.includes(TYPES[item.type].slot) && item.warmth !== 'warm') warmest = Math.max(warmest, 0.6);
     score = (tempFit(item, minC) + warmest) / 2;
   } else {
-    score = tempFit(item, (minC + maxC) / 2);
+    score = tempFit(item, average);
   }
   return isRainy(weather) && RAIN_LAYERS.includes(item.type) ? Math.min(1, score + 0.1) : score;
 }
@@ -48,8 +65,9 @@ export function formalityScore(item, allowed) {
   return [1, 0.5][distance] ?? 0.15;
 }
 
-// One level off is still fine to wear.
-export const suitsOccasion = (item, allowed) => formalityScore(item, allowed) >= 0.5;
+// One level off is still fine to wear, except for clothes that look casual however smart the rest is.
+const SLACK = ['joggers', 'shorts', 'tank-top', 'sandals'];
+export const suitsOccasion = (item, allowed) => formalityScore(item, allowed) >= (SLACK.includes(item.type) ? 1 : 0.5);
 
 export function seasonScore(item, today, weather) {
   const { seasons = [] } = item;
@@ -64,7 +82,8 @@ export function seasonScore(item, today, weather) {
 }
 
 export function recencyScore(item, today) {
-  if (!item.lastWorn) return 1;
+  // A coat is worn day after day. A thin jacket instead would be too cold.
+  if (!item.lastWorn || TYPES[item.type].slot === 'outer') return 1;
   const days = Math.max(0, daysBetween(item.lastWorn, today));
   return Math.min(1, 0.1 + 0.9 * (days / REPEAT_DAYS));
 }
@@ -76,8 +95,20 @@ export function scoreItem(item, { weather, allowed, today }) {
     * recencyScore(item, today);
 }
 
-// Whether an item suits the occasion and today's weather well enough to wear.
-export const suitsDay = (item, { weather, allowed }) => suitsOccasion(item, allowed) && weatherScore(item, weather) >= 0.5;
+// Styles added by hand have no rules, so everything suits them.
+function suitsStyle(item, style) {
+  const { least, avoid = [], plain } = STYLES[style] ?? {};
+  return !(plain && item.pattern) && !avoid.includes(item.type) && !avoid.includes(item.example)
+    && (!least || FORMALITY.indexOf(item.formality) >= FORMALITY.indexOf(least));
+}
+
+// What an item has to suit to be worn, the most important first.
+export const DAY_RULES = [
+  (item, { weather }) => weatherScore(item, weather) >= 0.5,
+  (item, { allowed }) => suitsOccasion(item, allowed),
+  (item, { style }) => suitsStyle(item, style),
+];
+export const suitsDay = (item, day) => DAY_RULES.every((suits) => suits(item, day));
 
 // Best first; ties go to the item not worn for longest.
 export function rankItems(items, context) {

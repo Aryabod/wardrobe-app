@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { EXAMPLES, exampleOf, isCutOut, readPieces, similarItems } from '../app/core/examples.js';
+import { EXAMPLES, exampleOf, isCutOut, isSecondColour, readPieces, readVersions, similarItems } from '../app/core/examples.js';
 import { readBackup } from '../app/core/backup.js';
-import { TYPES } from '../app/core/vocabulary.js';
+import { PATTERNS, TYPES, itemName } from '../app/core/vocabulary.js';
+import { suitsDay } from '../app/core/scoring.js';
 import { shoppingPrompt } from '../app/prompts.js';
 import { item } from './helpers.js';
 
@@ -94,4 +95,45 @@ test('a backup keeps which example an item shows', () => {
   ];
   const { items: read } = readBackup(JSON.stringify({ app: 'wardrobe', version: 1, items }));
   assert.deepEqual(read.map((row) => row.data.example), ['puffer', undefined, undefined]);
+});
+
+const BARCELONA = { name: 'FC Barcelona home jersey', type: 't-shirt', colour: 'blue', colour2: 'red', pattern: 'stripes', formality: 'very-casual' };
+
+test('a jersey keeps its name, colours and pattern, and is not taken for a plain t-shirt', () => {
+  const { pieces: [jersey] } = readPieces({ items: [{ ...BARCELONA, text: 'barca home jersey' }] }, [item('t-shirt', { colour: 'blue', pattern: null })]);
+  assert.equal(itemName(jersey), 'FC Barcelona home jersey');
+  assert.deepEqual([jersey.colour2, jersey.pattern, jersey.owned], ['red', 'stripes', false]);
+  assert.equal(similarItems(jersey, [item('t-shirt', { ...BARCELONA, name: 'fc barcelona Home Jersey' })]).length, 1);
+  assert.equal(similarItems(jersey, [item('t-shirt', { ...BARCELONA, name: 'Another club home jersey' })]).length, 0);
+  assert.equal(similarItems(jersey, [item('t-shirt', { ...BARCELONA, name: 'FC Barcelona home jersey 2025/26' })]).length, 1, 'the same one with its season');
+  assert.equal(similarItems(jersey, [item('t-shirt', { ...BARCELONA, colour2: 'red', pattern: 'hoops' })]).length, 1, 'the name decides, not how a photo was read');
+  assert.equal(similarItems({ type: 'jeans', colour: 'blue', name: 'Levi’s 501' }, [item('jeans', { colour: 'blue', name: 'Levis 501' })]).length, 1);
+  assert.equal(similarItems({ type: 'shirt', colour: 'blue', pattern: 'stripes', colour2: 'white' }, [item('shirt', { colour: 'blue' })]).length, 1, 'tagged before patterns existed');
+
+  const day = { weather: { minC: 14, maxC: 20, rainChance: 0 }, style: 'casual' };
+  const worn = item('t-shirt', { ...jersey, warmth: 'light' });
+  assert.deepEqual([['smart-casual', 'formal'], ['casual']].map((allowed) => suitsDay(worn, { ...day, allowed })), [false, true]);
+  assert.equal(suitsDay(worn, { ...day, allowed: ['casual'], style: 'minimalist' }), false, 'a pattern is not minimalist');
+  assert.match(shoppingPrompt({ gaps: [], items: [worn], occasions: {}, styles: [], tier: { max: 1 }, weather: {} }),
+    /"FC Barcelona home jersey", blue with red stripes, t-shirt/);
+
+  const row = { id: 'j', ...BARCELONA, link: 'https://example.com/jersey' };
+  const { items: read } = readBackup(JSON.stringify({ app: 'wardrobe', version: 1, items: [row, { ...row, id: 'k', link: 'javascript:alert(1)' }] }));
+  assert.deepEqual(['name', 'colour2', 'pattern', 'link'].map((key) => read[0].data[key]), [row.name, 'red', 'stripes', row.link]);
+  assert.equal(read[1].data.link, undefined);
+});
+
+test('versions from the web have a name, a known colour and a safe link', () => {
+  const versions = readVersions({ versions: [
+    { ...BARCELONA, url: 'https://example.com/a' }, { ...BARCELONA, url: 'javascript:alert(1)' }, { name: 'No colour' }, { colour: 'red' }, null,
+  ] });
+  assert.deepEqual(versions.map(({ link }) => link), ['https://example.com/a', null]);
+  assert.deepEqual(readVersions(null), []);
+});
+
+test('every pattern but a print puts the second colour on a part of the piece', () => {
+  const spots = Array.from({ length: 2500 }, (_, i) => [(i % 50) / 50, Math.floor(i / 50) / 50]);
+  const share = (pattern) => spots.filter(([x, y]) => isSecondColour(pattern, x, y)).length / spots.length;
+  for (const pattern of PATTERNS) if (pattern !== 'print') assert.ok(share(pattern) > 0.3 && share(pattern) < 0.6, `${pattern} ${share(pattern)}`);
+  assert.deepEqual([share('print'), share(null)], [0, 0]);
 });

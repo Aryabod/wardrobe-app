@@ -290,3 +290,133 @@ test('an item saved with a type the app no longer has asks for a new one', async
   assert.deepEqual(store.state.items.map((item) => item.type), [null, 'shirt', null]);
   assert.deepEqual(store.typedItems().map((item) => item.id), ['b']);
 });
+
+test('a save that fails is never reported as done', async () => {
+  docs['items/f1'] = { type: 'jeans', wears: 1 };
+  failing = 'before';
+  await assert.rejects(store.changeItem('f1', (i) => ({ ...i, colour: 'blue' })), /not saved/);
+  assert.equal(await store.washItems(['f1']), 1);
+  failing = '';
+});
+
+test('own wear limits decide what is clean, and what wearing again leaves', async () => {
+  const { settings } = store.state;
+  docs['items/l1'] = { type: 'jeans', wears: 2 };
+  store.state.items = [{ id: 'l1', ...docs['items/l1'] }, { id: 'l2', type: 'sweater', wears: 4 }];
+  store.state.settings = { ...settings, limits: { jeans: 2, sweater: 6 } };
+  assert.deepEqual([store.laundryItems(), store.cleanItems()].map((list) => list.map((i) => i.id)), [['l1'], ['l2']]);
+  await store.rewearItems(['l1']);
+  assert.equal(docs['items/l1'].wears, 1);
+  Object.assign(store.state, { items: [], settings });
+});
+
+test('an own photo replaces the example, and a described piece is added once', async () => {
+  deleted.length = 0;
+  docs['items/o'] = { type: 'coat', example: 'puffer', wears: 2 };
+  failing = 'before';
+  await assert.rejects(store.addOwnPhoto('o', new Blob(['x'])), /not saved/);
+  assert.deepEqual(deleted.splice(0), ['photo1']);
+  failing = 'after';
+  await store.addOwnPhoto('o', new Blob(['x']));
+  failing = '';
+  assert.deepEqual([docs['items/o'], deleted], [{ type: 'coat', wears: 2, photo: 'photo1' }, []]);
+  docs['items/o'].photo = 'newer';
+  await assert.rejects(store.addOwnPhoto('o', new Blob(['x'])), /already has a photo/);
+  assert.deepEqual([docs['items/o'].photo, deleted], ['newer', ['photo1']]);
+  await store.addDescribed({ id: 'd1', text: 'hat', owned: false, type: 'hat', colour: 'red' });
+  assert.equal(docs['items/d1'].type, 'hat');
+});
+
+test('a cut-out is an extra picture, and turning it off keeps the photo', async () => {
+  const { InferenceSession } = await import('../app/cutout/ort.wasm.min.mjs#1');
+  const { fetch, document } = globalThis;
+  const { create } = InferenceSession;
+  let map = new Float32Array(320 * 320).fill(1, 0, 320 * 100);
+  InferenceSession.create = async () => ({ inputNames: ['in'], outputNames: ['out'], run: async () => ({ out: { data: map } }) });
+  globalThis.fetch = async () => new Response('x');
+  const image = () => ({ data: new Uint8ClampedArray(320 * 320 * 4) });
+  globalThis.document = { createElement: () => ({
+    getContext: () => ({ drawImage() {}, putImageData() {}, getImageData: image, createImageData: image }), toBlob: (done) => done(new Blob(['x'])),
+  }) };
+  deleted.length = 0;
+  const [first, second] = [{ type: 'jeans', photo: 'own' }, { type: 'jeans', photo: 'own2' }];
+  Object.assign(docs, { 'items/c1': first, 'items/c2': second });
+  assert.equal(await store.cutItem({ id: 'c1', photo: 'own' }), true);
+  assert.deepEqual(docs['items/c1'], { ...first, cut: 'photo1' });
+  await store.uncutItem({ id: 'c1', photo: 'own', cut: 'photo1' });
+  assert.deepEqual([docs['items/c1'], deleted.splice(0)], [{ ...first, cut: false }, ['photo1']]);
+  failing = 'before';
+  await assert.rejects(store.cutItem({ id: 'c1', photo: 'own' }), /not saved/);
+  failing = '';
+  map = new Float32Array(320 * 320);
+  assert.equal(await store.cutItem({ id: 'c2', photo: 'own2' }), false);
+  assert.equal(docs['items/c2'].cut, false, 'not tried again');
+  deleted.length = 0;
+  docs['lookbook/k'] = {};
+  await store.removeItem({ id: 'c1', photo: 'own', cut: 'cut1' });
+  await store.removeLook({ id: 'k', photo: 'look1' });
+  assert.deepEqual([docs['items/c1'], docs['lookbook/k'], deleted.splice(0)], [undefined, undefined, ['own', 'cut1', 'look1']]);
+  InferenceSession.create = create;
+  Object.assign(globalThis, { fetch, document });
+});
+
+test('loading an old backup never touches what is already here', async () => {
+  const { loadBackup } = await import('../app/backup.js');
+  docs['items/b1'] = { type: 'hat', wears: 5 };
+  Object.assign(store.state, { ready: true, items: [{ id: 'b1', ...docs['items/b1'] }] });
+  const file = new Blob([JSON.stringify({ app: 'wardrobe', version: 1, items: [{ id: 'b1', type: 'hat', wears: 1 }] })]);
+  assert.equal((await loadBackup(file, () => {})).added, 0);
+  assert.equal(docs['items/b1'].wears, 5);
+  Object.assign(store.state, { ready: false, items: [] });
+});
+
+test('the wardrobe counts as loaded only after the server answered for every part', async () => {
+  const { db } = apis;
+  const heard = {};
+  const listen = (path) => ({ onSnapshot: (on) => { heard[path] = on; } });
+  apis.db = { collection: listen, doc: listen };
+  await store.start(() => {}, assert.fail);
+  apis.db = db;
+  const send = (path, rows, fromCache = false) => {
+    heard[path]({ docs: rows.map((row) => ({ id: row.id, data: () => row })), data: () => undefined, metadata: { fromCache } });
+    return store.state.ready;
+  };
+  const answers = [send('items', []), send('lookbook', []), send('settings/main', []), send('daily', [], true), send('daily', [{ id: 'today', occasion: 'office' }])];
+  assert.deepEqual(answers, [false, false, false, false, true]);
+  assert.equal(store.state.daily.today.occasion, 'office');
+  assert.ok(store.state.settings.occasions.office, 'a new user starts from the defaults');
+  store.state.ready = false;
+});
+
+test('a deleted item never comes back through a change that was still being saved', async () => {
+  docs['items/d2'] = { type: 'jeans', photo: 'own' };
+  await Promise.all([store.changeItem('d2', (i) => ({ ...i, colour: 'blue' })), store.removeItem({ id: 'd2', photo: 'own' })]);
+  assert.equal(docs['items/d2'], undefined);
+});
+
+test('tags leave alone what was filled in by hand', async () => {
+  docs['items/t1'] = { type: null, colour: 'olive', warmth: 'medium', photo: 'own' };
+  const { fetch } = globalThis;
+  globalThis.fetch = async () => new Response('x');
+  answer = { name: 'Green polo', type: 'polo', colour: 'green', warmth: 'light' };
+  await store.tagItem({ id: 't1', photo: 'own' });
+  globalThis.fetch = fetch;
+  const { name, type, colour, warmth } = docs['items/t1'];
+  assert.deepEqual([name, type, colour, warmth], [null, 'polo', 'olive', 'light']);
+});
+
+test('the last occasion, style or budget cannot be removed', async () => {
+  await assert.rejects(store.changeSetting('styles', () => []), /at least one/);
+});
+
+test('a photo that was missing comes back from a complete backup, without touching the rest', async () => {
+  const { loadBackup } = await import('../app/backup.js');
+  docs['items/b2'] = { type: 'hat', wears: 5, photo: null };
+  Object.assign(store.state, { ready: true, items: [{ id: 'b2', ...docs['items/b2'] }] });
+  const file = (photos) => new Blob([JSON.stringify({ app: 'wardrobe', version: 1, items: [{ id: 'b2', type: 'hat', wears: 1, photo: 'p' }], photos })]);
+  await loadBackup(file({}), () => {});
+  assert.equal(docs['items/b2'].photo, null);
+  await loadBackup(file({ p: 'data:image/jpeg;base64,AA==' }), () => {});
+  assert.deepEqual([docs['items/b2'].photo, docs['items/b2'].wears], ['photo1', 5]);
+  Object.assign(store.state, { ready: false, items: [] });
+});

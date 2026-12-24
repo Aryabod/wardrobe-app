@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanWeather } from '../app/core/weather.js';
 import { shortlist, readOutfits, plainOutfit, currentOption, rejectOption, swapChoices, swapPiece } from '../app/core/suggestions.js';
+import { withoutRejected } from '../app/core/outfits.js';
 import { readBackup } from '../app/core/backup.js';
 import { item } from './helpers.js';
 
@@ -35,6 +36,8 @@ test('answers become wearable outfits', () => {
   }, listed, mild);
   assert.deepEqual(outfits.map((o) => o.ids), [[tee, jeans, sneakers], [shirt, jeans, sneakers]]);
   assert.equal(outfits[0].title, 'Easy');
+  const [clash] = readOutfits({ outfits: [{ items: [1, 2, 3, 4], title: 'Two tops', why: 'The shirt', tip: 'The shirt' }] }, listed, mild);
+  assert.deepEqual([clash.ids, clash.title, clash.why, clash.tip], [[tee, jeans, sneakers], 'Today’s outfit', '', ''], 'nothing is said about a piece that was left out');
   assert.deepEqual(readOutfits('nonsense', listed, mild), []);
   assert.deepEqual(plainOutfit(listed, mild).ids, [tee, jeans, sneakers]);
   assert.equal(plainOutfit([], mild), null);
@@ -43,12 +46,12 @@ test('answers become wearable outfits', () => {
 test('"Not this" walks through the options, then starts over', () => {
   const clean = ['t-shirt', 'shirt', 'jeans'].map((t) => item(t));
   const [tee, shirt, jeans] = clean.map((i) => i.id);
-  const look = { options: [{ ids: [tee, jeans] }, { ids: [shirt, jeans] }], rejected: [] };
+  let look = { options: [{ ids: [tee, jeans] }, { ids: [shirt, jeans] }], rejected: [] };
   const seen = [];
   for (let i = 0; i < 4; i++) {
-    const option = currentOption(look, clean);
-    seen.push(option.ids[0]);
-    look.rejected = rejectOption(look, option, clean);
+    const option = currentOption(look, clean) ?? plainOutfit(withoutRejected(clean, look.rejected), mild, look.seen);
+    seen.push(option.ids.find((id) => id !== jeans));
+    look = rejectOption(look, option, clean);
   }
   assert.deepEqual(seen, [tee, shirt, tee, shirt]);
 });
@@ -102,4 +105,31 @@ test('a swapped outfit is shown, also with a piece that was rejected before', ()
   const option = { ids: [tee.id, jeans.id], title: 'a' };
   const look = swapPiece({ options: [{ ids: [shirt.id, jeans.id], title: 'b' }, option], rejected: [shirt.id] }, option, tee, shirt, { title: 'c' });
   assert.deepEqual(currentOption(look, [tee, shirt, jeans]), { ids: [shirt.id, jeans.id], title: 'c' });
+});
+
+test('a frost forecast is used', () => {
+  const { minC, maxC } = cleanWeather({ minC: -12, maxC: -3 });
+  assert.deepEqual([minC, maxC], [-12, -3]);
+});
+
+test('a backup keeps everything the app needs later', () => {
+  const settings = { city: 'Oslo', styleNotes: 'plain '.repeat(50).trim(), styles: ['smart'], budgets: [{ name: 'low', max: 25 }], occasions: { office: ['formal'] }, limits: { jeans: null } };
+  const { id, ...data } = {
+    ...item('shirt', { name: 'Club shirt', colour2: 'red', pattern: 'checks', needsIroning: true, seasons: ['summer'] }), photo: 'p1', addedAt: '2026-01-01', wears: 1, totalWears: 4, lastWorn: '2026-12-01', washedOn: '2026-11-30', wearLimit: 2,
+  };
+  const read = readBackup(JSON.stringify({ app: 'wardrobe', version: 1, settings, items: [{ id, ...data }], lookbook: [{ id: 'l', photo: 'p2', addedAt: '2026-01-02' }] }));
+  assert.deepEqual(read.settings, settings);
+  assert.deepEqual(read.items, [{ id, data }]);
+  assert.deepEqual(read.lookbook[0].data, { photo: 'p2', addedAt: '2026-01-02' });
+});
+
+test('a chance of rain is understood in every form', () => {
+  const chance = (more) => cleanWeather({ minC: 1, maxC: 5, ...more }).rainChance;
+  assert.deepEqual([chance({ rainChance: '60%' }), chance({ sky: 'rain' }), chance({ sky: 'sun' })], [60, 80, 0]);
+});
+
+test('an outfit with a type that was corrected later is not shown', () => {
+  const [tee, jeans] = [item('t-shirt'), item('jeans')];
+  const look = { options: [{ ids: [tee.id, jeans.id] }], rejected: [] };
+  assert.equal(currentOption(look, [{ ...tee, type: 'trousers' }, jeans]), undefined);
 });

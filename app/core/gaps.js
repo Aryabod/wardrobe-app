@@ -1,4 +1,4 @@
-import { TYPES, SEASONS } from './vocabulary.js';
+import { TYPES } from './vocabulary.js';
 import { COLD_EXPOSED, suitsOccasion } from './scoring.js';
 
 const KINDS = {
@@ -26,7 +26,6 @@ export function runningLow(clean, dirty, occasions, season) {
 
 // What the wardrobe lacks for one season, most lacking first. Counts every item, clean or not.
 export function wardrobeGaps(items, occasions, season) {
-  if (!SEASONS.includes(season)) throw new Error(`Unknown season: ${season}`);
   const inSeason = items.filter((item) => suits(item, season));
   const count = (slots, test) => inSeason.filter((item) => slots.includes(TYPES[item.type].slot) && test(item)).length;
 

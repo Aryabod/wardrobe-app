@@ -4,13 +4,13 @@ import { unwear } from './core/laundry.js';
 import { localDate, season } from './core/dates.js';
 import { cleanWeather, TYPICAL } from './core/weather.js';
 import { isHot, rankItems, suitsDay } from './core/scoring.js';
-import { shortlist, readOutfits, plainOutfit, currentOption, rejectOption, swapChoices, swapPiece } from './core/suggestions.js';
-import { withoutRejected, suitable } from './core/outfits.js';
+import { shortlist, readOutfits, plainOutfit, currentOption, lookOf, rejectOption, swapChoices, swapPiece } from './core/suggestions.js';
+import { dropClashes, withoutRejected, suitable } from './core/outfits.js';
 import { wardrobeGaps, runningLow } from './core/gaps.js';
 import { verdict } from './core/buying.js';
 import { cleanTags, text } from './core/tags.js';
-import { readPieces, similarItems } from './core/examples.js';
-import { weatherPrompt, outfitPrompt, shoppingPrompt, buyPrompt, describePrompt, STYLE_NOTES_PROMPT } from './prompts.js';
+import { readPieces, readVersions, similarItems } from './core/examples.js';
+import { weatherPrompt, outfitPrompt, shoppingPrompt, buyPrompt, describePrompt, lookupPrompt, STYLE_NOTES_PROMPT } from './prompts.js';
 
 const LOOKBOOK_PHOTOS = 6;
 
@@ -44,12 +44,12 @@ export function todayPlan(saved = state.daily.today) {
 
 const changeToday = (edit) => changeDaily('today', (saved) => edit(todayPlan(saved)));
 // Includes what the occasion means and whose forecast is used, so another meaning or city gives a new outfit.
-const lookKey = ({ occasion, style }) => [occasion, style, state.settings.occasions[occasion], savedWeather()?.city ?? ''].join('|');
+const lookKey = ({ date, occasion, style }) => [date, occasion, style, state.settings.occasions[occasion], savedWeather()?.city ?? ''].join('|');
 const wornKey = ({ occasion, style }) => `${occasion}|${style}`;
 const NO_LOOK = { options: [], rejected: [] };
 
 export const lookFor = (plan) => plan.looks[lookKey(plan)] ?? NO_LOOK;
-export const optionFor = (plan) => currentOption(lookFor(plan), cleanItems());
+export const optionFor = (plan) => currentOption(lookFor(plan), cleanItems(), fitting(plan), weatherNow());
 export const choose = (choice) => changeToday((plan) => ({ ...plan, ...choice }));
 // What was worn today for the chosen occasion and style.
 export const wornFor = (plan) => plan.worn?.[wornKey(plan)];
@@ -58,10 +58,12 @@ const saveLook = (key, edit) => changeToday((plan) => ({
   ...plan, looks: { ...plan.looks, [key]: edit(plan.looks[key] ?? NO_LOOK) },
 }));
 
-const dayOf = ({ occasion, date }) => ({ weather: weatherNow(), allowed: state.settings.occasions[occasion], today: date });
+const dayOf = ({ occasion, style, date }) => ({ weather: weatherNow(), allowed: state.settings.occasions[occasion], style, today: date });
 
 // Clean clothes, the best for today's weather and occasion first.
 const ranking = (plan) => rankItems(cleanItems(), dayOf(plan));
+// The same without what does not suit the day, as long as something better is clean.
+const fitting = (plan) => suitable(ranking(plan), dayOf(plan));
 
 // How many clothes suit the day, clean or not.
 const suited = (plan) => typedItems().filter((item) => suitsDay(item, dayOf(plan))).length;
@@ -75,31 +77,41 @@ export async function suggest() {
   const key = lookKey(plan);
   const weather = weatherNow();
   const levels = state.settings.occasions[plan.occasion];
-  const { rejected } = lookFor(plan);
+  const { rejected, seen = [] } = lookFor(plan);
   const count = suited(plan);
-  // Rejected clothes go first, or they could fill the whole shortlist.
-  const items = suitable(shortlist(withoutRejected(ranking(plan), rejected)), levels);
-  const plain = plainOutfit(items, weather);
+  // Shortened last, or rejected and unsuitable clothes could fill the whole list.
+  const items = shortlist(withoutRejected(fitting(plan), rejected, weather));
+  const plain = plainOutfit(items, weather, seen);
   if (!plain) return;
 
+  // The looks that were turned down, as places in the list. Without this the same question gives the same answer.
+  const turnedDown = seen.map((ids) => ids.split(',').map((id) => items.findIndex((item) => item.id === id) + 1)).filter((places) => !places.includes(0));
   let options = [];
   try {
     const { styleNotes } = state.settings;
     options = readOutfits(await platform.askJson(
-      outfitPrompt({ items, weather, levels, styleNotes, today: plan.date, occasion: plan.occasion, style: plan.style }),
+      outfitPrompt({ items, weather, levels, styleNotes, turnedDown, today: plan.date, occasion: plan.occasion, style: plan.style }),
       { cache: false },
-    ), items, weather);
+    ), items, weather).filter(({ ids }) => !seen.includes(lookOf(items.filter((item) => ids.includes(item.id)))));
   } catch (e) {
     plain.issue = { code: e.code ?? null, message: e.message ?? null };
   }
-  await saveLook(key, (look) => ({ ...look, options: options.length ? options : [plain], suited: count }));
+  // Without an answer, outfits that did come with advice stay.
+  const shown = optionFor(plan);
+  const advised = shown && !shown.plain;
+  await saveLook(key, (look) => ({ ...look, options: options.length ? options : advised ? look.options : [plain], suited: count }));
 }
 
 export async function reject(option) {
   const plan = todayPlan();
-  const rejected = rejectOption(lookFor(plan), option, cleanItems());
-  if (!rejected) throw new Error('No other outfit is possible with your clean clothes.');
-  await saveLook(lookKey(plan), (look) => ({ ...look, rejected }));
+  const look = lookFor(plan);
+  const day = [cleanItems(), fitting(plan), weatherNow()];
+  const next = rejectOption(look, option, ...day);
+  if (next) return saveLook(lookKey(plan), (saved) => ({ ...saved, ...next }));
+  // The same main pieces have to come back. Another combination of them can still be waiting.
+  const options = look.options.filter((other) => String(other.ids) !== String(option.ids));
+  if (!currentOption({ ...look, options }, ...day)) throw new Error('Nothing else that is clean suits today and this style. Pick another style, or tap a piece to swap it.');
+  return saveLook(lookKey(plan), (saved) => ({ ...saved, options }));
 }
 
 const inOutfit = ({ ids }) => typedItems().filter((item) => ids.includes(item.id));
@@ -137,6 +149,7 @@ export async function saveWears(ids) {
 export const unsavedWears = (option) => inOutfit(option).filter((item) => item.lastWorn !== localDate()).map((item) => item.id);
 
 export async function undoWear({ ids, before }) {
+  if (!wornFor(todayPlan())) throw new Error('This outfit was worn yesterday. Its wears can only be undone on the same day.');
   const key = wornKey(todayPlan());
   const shared = alsoWorn(todayPlan()).flatMap((other) => other.ids);
   // A shared piece keeps its wear, unless it was worn earlier today anyway.
@@ -162,7 +175,7 @@ export async function describeLookbook() {
 const shopSeason = () => (isHot(weatherNow()) ? 'summer' : season(localDate()));
 export const gapsNow = () => wardrobeGaps(typedItems(), state.settings.occasions, shopSeason());
 
-export const lowNow = () => runningLow(cleanItems(), laundryItems(), state.settings.occasions, season(localDate()));
+export const lowNow = () => runningLow(cleanItems(), laundryItems(), state.settings.occasions, shopSeason());
 
 export async function findIdeas(tier) {
   const { occasions, styleNotes, styles } = state.settings;
@@ -170,16 +183,22 @@ export async function findIdeas(tier) {
     gaps: gapsNow().slice(0, 8), items: typedItems(), occasions, styleNotes, styles, tier, season: shopSeason(), weather: weatherNow(),
   }), { cache: false });
   const ideas = (Array.isArray(answer?.ideas) ? answer.ideas : [])
-    .filter((idea) => idea?.piece && Number(idea.price) > 0 && Number(idea.price) <= tier.max)
+    .filter((idea) => text(idea?.piece, 80) && Number(idea.price) >= 1 && Number(idea.price) <= tier.max)
     .map((idea) => ({
-      piece: String(idea.piece).slice(0, 80),
-      why: String(idea.why ?? '').slice(0, 200),
-      goesWith: String(idea.goesWith ?? '').slice(0, 120),
+      piece: text(idea.piece, 80),
+      why: text(idea.why, 200),
+      goesWith: text(idea.goesWith, 120),
       newOutfits: Math.min(99, Math.max(0, Math.round(Number(idea.newOutfits)) || 0)),
       price: Math.round(Number(idea.price)),
     }));
   if (!ideas.length) throw new Error('No ideas within this budget. Try again or pick another tier.');
-  await changeDaily('shopping', (saved) => ({ ...saved, [tier.name]: { ideas } }));
+  await changeDaily('shopping', (saved) => ({ ...saved, [tier.name]: { ideas, season: season(localDate()) } }));
+}
+// The saved ideas for a budget, or null when they are from another season.
+export function savedIdeas(tier) {
+  const saved = state.daily.shopping?.[tier.name];
+  // The budget can be lower by now.
+  return saved?.season === season(localDate()) ? saved.ideas.filter(({ price }) => price <= tier.max) : null;
 }
 
 // Splits a description into pieces of clothing. Nothing is saved.
@@ -187,8 +206,17 @@ export async function findIdeas(tier) {
 export async function readDescription(text) {
   const answer = await platform.askJson(describePrompt(text), { modelTier: 'default', cache: false });
   const found = readPieces(answer, typedItems());
-  if (!found.pieces.length) throw new Error('No clothes were found in this text. Try "black puffer jacket".');
+  if (!found.pieces.length) {
+    throw new Error(found.skipped.length ? `These cannot be added here: ${found.skipped.join(', ')}.` : 'No clothes were found in this text. Try "black puffer jacket".');
+  }
   return found;
+}
+
+// The versions of a named piece, such as a jersey of a few seasons, as they look on the web.
+export async function findVersions(name) {
+  const versions = readVersions(await platform.searchJson(lookupPrompt(name)));
+  if (!versions.length) throw new Error('Nothing was found. Try a fuller name, with the season or the model.');
+  return versions;
 }
 
 // Looks at a photo from a shop. Nothing is saved.
@@ -201,12 +229,14 @@ export async function checkPiece(file) {
   const tags = cleanTags(answer);
   if (!tags.type) throw new Error('No piece of clothing was recognised. Try another photo.');
   const similar = similarItems({ ...tags, example: answer.picture }, items);
-  const goesWith = [...new Set([].concat(answer.goesWith ?? []).map(Number))].map((n) => items[n - 1]).filter(Boolean);
+  const goesWith = [...new Set([].concat(answer.goesWith ?? []).map(Number))].map((n) => items[n - 1])
+    // What it can really be worn with.
+    .filter((item) => item && dropClashes([tags, item]).length === 2);
   return {
     tags,
     similar,
     goesWith,
-    ...verdict(similar.length, goesWith.length),
+    ...verdict(similar.length, goesWith.length, Boolean(tags.colour)),
     why: text(answer.why, 240),
     picture: blob,
   };

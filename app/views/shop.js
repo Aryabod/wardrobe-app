@@ -1,9 +1,8 @@
-import { $, h, euro, label, renderList, run, segments } from '../ui.js';
+import { $, capital, h, euro, renderList, run, segments, titleOf } from '../ui.js';
 import { icon } from '../icons.js';
 import { state, typedItems } from '../store.js';
-import { checkPiece, findIdeas, gapsNow } from '../stylist.js';
-import { itemName } from '../core/vocabulary.js';
-import { itemTile } from './items.js';
+import { checkPiece, findIdeas, gapsNow, savedIdeas } from '../stylist.js';
+import { itemTile, updateItemTile } from './items.js';
 
 const TITLES = { top: 'Tops', bottom: 'Trousers', shoes: 'Shoes', 'outer layer': 'Jacket or coat' };
 
@@ -34,11 +33,18 @@ export function renderShop() {
   );
   $('no-clothes').hidden = !state.ready || !empty;
   $('ideas').hidden = empty;
-  const saved = state.daily.shopping?.[tier.name];
+  // The clothes under a checked photo can change or go.
+  for (const el of $('check-more').querySelectorAll('.tile')) {
+    const item = typedItems().find(({ id }) => id === el.dataset.id);
+    if (item) updateItemTile(el, item);
+    else el.remove();
+  }
+  for (const band of $('check-more').querySelectorAll('.band')) if (!band.querySelector('.tile')) band.remove();
+  const saved = savedIdeas(tier);
   $('idea-hint').textContent = `${gaps.length ? '' : 'You have enough basics. '}Pieces that add outfits or lift the ones you have, up to ${euro(tier.max)} each.`;
   if (!$('find-ideas').disabled) $('find-ideas').textContent = saved ? 'Find new ideas' : 'Find ideas';
-  $('idea-list').replaceChildren(...(saved?.ideas ?? []).map((idea) => h('article', { className: 'card idea' },
-    h('div', { className: 'head' }, h('h3', { textContent: label(idea.piece) }), h('span', { className: 'price', textContent: `about ${euro(idea.price)}` })),
+  $('idea-list').replaceChildren(...(saved ?? []).map((idea) => h('article', { className: 'card idea' },
+    h('div', { className: 'head' }, h('h3', { textContent: capital(idea.piece) }), h('span', { className: 'price', textContent: `about ${euro(idea.price)}` })),
     h('p', { textContent: idea.why }),
     'newOutfits' in idea && h('p', {}, h('b', { textContent: gain(idea.newOutfits) })),
     idea.goesWith && h('p', { className: 'soft small', textContent: `Goes with ${idea.goesWith}` }))));
@@ -53,7 +59,7 @@ let photoShown = '';
 function showCheck({ tags, picture, title, text, why, similar, goesWith }) {
   URL.revokeObjectURL(photoShown);
   photoShown = URL.createObjectURL(picture);
-  const photo = h('img', { src: photoShown, className: 'checked', alt: label(itemName(tags)) });
+  const photo = h('img', { src: photoShown, className: 'checked', alt: titleOf(tags) });
   $('check-result').replaceChildren(photo, h('p', {}, h('b', { className: 'verdict', textContent: title })),
     h('p', { textContent: text }), why && h('p', { className: 'soft', textContent: why }));
   $('check-more').replaceChildren(...[shelf('Already yours', similar), shelf('Goes with', goesWith.slice(0, 6))].filter(Boolean));

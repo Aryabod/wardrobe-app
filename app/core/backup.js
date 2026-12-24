@@ -1,6 +1,6 @@
 import { TYPES, FORMALITY } from './vocabulary.js';
 import { cleanTags, text } from './tags.js';
-import { pickedExample } from './examples.js';
+import { pickedExample, webLink } from './examples.js';
 
 export const BACKUP_VERSION = 1;
 
@@ -19,9 +19,12 @@ function cleanItem(raw) {
     wears: count(raw.wears),
     totalWears: count(raw.totalWears),
   };
-  for (const key of ['lastWorn', 'washedOn']) if (DATE.test(raw[key])) item[key] = raw[key];
+  for (const key of ['lastWorn', 'washedOn']) if (typeof raw[key] === 'string' && DATE.test(raw[key])) item[key] = raw[key];
+  // Not known is something else than plain.
+  if (raw.pattern === undefined) delete item.pattern;
   if (isLimit(raw.wearLimit)) item.wearLimit = raw.wearLimit;
   if (raw.cut === false) item.cut = false;
+  if (webLink(raw.link)) item.link = raw.link;
   const example = pickedExample({ type: item.type, example: raw.example });
   if (example) item.example = example;
   return item;
@@ -56,7 +59,7 @@ export function readBackup(json) {
   }
   if (raw?.app !== 'wardrobe') throw new Error('This is not a wardrobe backup.');
   if (raw.version !== BACKUP_VERSION) throw new Error('This backup was made by a different version of the app.');
-  const entries = (value) => list(value).filter((entry) => ID.test(entry?.id));
+  const entries = (value) => list(value).filter((entry) => ID.test(text(entry?.id, 101)));
   return {
     settings: cleanSettings(raw.settings),
     items: entries(raw.items).map((entry) => ({ id: entry.id, data: cleanItem(entry) })),

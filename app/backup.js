@@ -1,5 +1,5 @@
 import * as platform from './platform.js';
-import { state, savePhotoRow, fillSettings, inBatches, setAdding } from './store.js';
+import { state, addOwnPhoto, savePhotoRow, fillSettings, inBatches, setAdding } from './store.js';
 import { localDate } from './core/dates.js';
 import { BACKUP_VERSION, readBackup } from './core/backup.js';
 import { itemName } from './core/vocabulary.js';
@@ -52,8 +52,10 @@ export async function loadBackup(file, onProgress) {
   const { settings, items, lookbook, photos } = readBackup(await file.text());
   checkReady();
   const rows = [['items', items], ['lookbook', lookbook]].flatMap(([collection, list]) => {
-    const here = new Set(state[collection].map((row) => row.id));
-    return list.filter((row) => !here.has(row.id)).map((row) => ({ ...row, collection }));
+    const here = new Map(state[collection].map((row) => [row.id, row]));
+    // A row that came without its photo gets it from a file that does have it.
+    return list.filter(({ id, data }) => !here.has(id) || (!here.get(id).photo && photos[data.photo]))
+      .map((row) => ({ ...row, collection, known: here.has(row.id) }));
   });
   let done = 0;
   const missing = [];
@@ -61,10 +63,12 @@ export async function loadBackup(file, onProgress) {
   setAdding(true);
   try {
     await fillSettings(settings);
-    const failed = await inBatches(rows, async ({ collection, id, data }) => {
+    const failed = await inBatches(rows, async ({ collection, id, data, known }) => {
       const { photo, ...rest } = data;
       const blob = toBlob(photos[photo]);
-      await savePhotoRow(collection, id, blob, rest).catch((e) => { error = e; throw e; });
+      // Everything else about a piece that is here already stays as it is.
+      const save = known && collection === 'items' ? blob && addOwnPhoto(id, blob) : savePhotoRow(collection, id, blob, rest);
+      await Promise.resolve(save).catch((e) => { error = e; throw e; });
       done += 1;
       if (photo && !blob) missing.push(collection === 'items' ? itemName(data) : 'lookbook photo');
       onProgress(done, rows.length);

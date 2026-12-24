@@ -57,7 +57,9 @@ test('shadows and openings are not added', () => {
   assert.equal(at(cleanMask(withPart(0), SIZE, photo(255, [2, 2, 37, 37, 40], [2, 2, 20, 20, 200])), 5, 5), 0, 'shadow');
   const ring = map([2, 2, 37, 37]);
   for (let y = 10; y < 28; y += 1) ring.fill(0, y * SIZE + 10, y * SIZE + 28);
-  assert.equal(at(cleanMask(ring, SIZE, photo(255, [2, 2, 37, 37, 40], [10, 10, 28, 28, 255])), 19, 19), 0, 'opening');
+  const rolledBelt = photo(255, [2, 2, 37, 37, 40], [10, 10, 28, 28, 255]);
+  assert.equal(at(cleanMask(ring, SIZE, rolledBelt), 19, 19), 0, 'opening');
+  assert.equal(at(cleanMask(ring.map((value) => value || 0.05), SIZE, rolledBelt), 19, 19), 0, 'opening the map was not sure about');
 });
 
 test('a thin strip of shadow along the piece is not added', () => {
