@@ -1,6 +1,6 @@
 import { TYPES, FORMALITY } from './vocabulary.js';
 import { cleanTags, text } from './tags.js';
-import { exampleOf } from './examples.js';
+import { pickedExample } from './examples.js';
 
 export const BACKUP_VERSION = 1;
 
@@ -10,7 +10,7 @@ const count = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
 const isLimit = (value) => value === null || count(value) > 0;
 const list = (value) => (Array.isArray(value) ? value : []);
 
-// Cut-outs are left out: the app makes them again from the photos.
+// Cut-outs are left out: the app makes them again from the photos, except where they were turned off.
 function cleanItem(raw) {
   const item = {
     ...cleanTags(raw),
@@ -21,7 +21,9 @@ function cleanItem(raw) {
   };
   for (const key of ['lastWorn', 'washedOn']) if (DATE.test(raw[key])) item[key] = raw[key];
   if (isLimit(raw.wearLimit)) item.wearLimit = raw.wearLimit;
-  if (raw.example) item.example = exampleOf({ type: item.type, example: raw.example });
+  if (raw.cut === false) item.cut = false;
+  const example = pickedExample({ type: item.type, example: raw.example });
+  if (example) item.example = example;
   return item;
 }
 

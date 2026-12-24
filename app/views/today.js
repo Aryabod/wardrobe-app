@@ -149,7 +149,7 @@ function outfitCard(option, worn) {
     h('p', { className: 'soft why', textContent: option.why }),
     !fixed && h('p', { className: 'soft small hint', textContent: 'Tap a piece to swap only that one.' }),
     option.tip && h('p', { className: 'tip' }, icon('today'), h('span', { textContent: option.tip })),
-    outfitProblem && h('p', { className: 'soft small hint', textContent: `Picked without styling advice. ${outfitProblem}` }));
+    option.plain && h('p', { className: 'soft small hint', textContent: `Picked without styling advice. ${outfitProblem}`.trim() }));
 }
 
 const NAMES = { top: ['top', 'tops'], bottom: ['pair of trousers', 'trousers'] };

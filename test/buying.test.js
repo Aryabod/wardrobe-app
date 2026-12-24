@@ -9,6 +9,13 @@ test('only the same type and colour counts as similar', () => {
   assert.deepEqual(similarItems({ type: 'jeans', colour: null }, items), [], 'unknown colour');
 });
 
+test('different example pictures are not similar, an unknown one still can be', () => {
+  const coat = (example) => ({ type: 'coat', colour: 'black', example });
+  assert.equal(similarItems(coat('puffer'), [coat('long-coat')]).length, 0);
+  assert.equal(similarItems(coat('puffer'), [coat('puffer'), coat(undefined)]).length, 2);
+  assert.equal(similarItems(coat(undefined), [coat('puffer')]).length, 1, 'a photo from a shop');
+});
+
 test('owning similar clothes counts more than good matches', () => {
   assert.equal(verdict(2, 9).title, 'Probably not');
   assert.equal(verdict(1, 9).title, 'Think twice');

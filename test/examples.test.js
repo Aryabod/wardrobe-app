@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { EXAMPLES, exampleOf, isCutOut, readPieces } from '../app/core/examples.js';
 import { readBackup } from '../app/core/backup.js';
 import { TYPES } from '../app/core/vocabulary.js';
+import { shoppingPrompt } from '../app/prompts.js';
 import { item } from './helpers.js';
 
 test('every example belongs to a known type and has a picture', () => {
@@ -42,8 +43,30 @@ test('a described list becomes separate pieces, unclear ones first', () => {
   assert.equal(pieces.at(-1).example, 'gloves');
   assert.notEqual(pieces[2], pieces[3]);
   assert.deepEqual(skipped, ['toothbrush', 'Charger']);
+  const puffer = { items: [{ type: 'coat', colour: 'black', picture: 'puffer' }] };
+  assert.equal(readPieces(puffer, [item('coat', { example: 'long-coat' })]).pieces[0].owned, false);
+  const hat = readPieces({ items: [{ type: 'hat', colour: 'black', picture: null }] }, [item('hat', { example: 'cap' })]).pieces[0];
+  assert.deepEqual([hat.example, exampleOf(hat), hat.owned], [null, 'beanie', true], 'a stand-in picture is not a fact');
   assert.deepEqual(readPieces(null, []), { pieces: [], skipped: [] });
   assert.equal(readPieces({ items: [{ type: 'jeans', count: 1e9 }] }, []).pieces.length, 100);
+});
+
+test('the stylist is told which kind of piece it is', () => {
+  const line = (type, more) => shoppingPrompt({
+    gaps: [], items: [item(type, more)], occasions: {}, styles: [], tier: { max: 1 }, weather: {},
+  }).match(/owns:\n.*?, (.*?),/)[1];
+  assert.equal(line('coat', { example: 'puffer' }), 'coat (looks like puffer)');
+  assert.equal(line('accessory', { example: 'gloves' }), 'accessory (looks like gloves)');
+  assert.equal(line('top', { example: 'long-sleeve' }), 'long sleeve');
+  assert.equal(line('sweater', { example: 'sweater' }), 'sweater');
+  assert.equal(line('coat', { photo: 'p1' }), 'coat', 'never guessed for a photo');
+  assert.equal(line('jacket', { example: 'puffer' }), 'jacket', 'left from another type');
+});
+
+test('a backup keeps a cut-out that was turned off, and leaves the pictures out', () => {
+  const items = [{ id: 'a', type: 'jeans', cut: false }, { id: 'b', type: 'jeans', cut: 'c1' }];
+  const { items: read } = readBackup(JSON.stringify({ app: 'wardrobe', version: 1, items }));
+  assert.deepEqual(read.map((row) => row.data.cut), [false, undefined]);
 });
 
 test('a backup keeps which example an item shows', () => {
@@ -53,5 +76,5 @@ test('a backup keeps which example an item shows', () => {
     { id: 'c', type: 'coat', colour: 'black' },
   ];
   const { items: read } = readBackup(JSON.stringify({ app: 'wardrobe', version: 1, items }));
-  assert.deepEqual(read.map((row) => row.data.example), ['puffer', 'long-coat', undefined]);
+  assert.deepEqual(read.map((row) => row.data.example), ['puffer', undefined, undefined]);
 });

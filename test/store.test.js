@@ -98,7 +98,7 @@ test('a backup waits for the wardrobe, and keeps settings made here', async () =
   await assert.rejects(saveBackup(() => {}), /still loading/);
   docs['settings/main'] = { city: 'Oslo', styleNotes: '' };
   store.state.ready = true;
-  assert.deepEqual(await loadBackup(file, () => {}), { added: 1, failed: 0 });
+  assert.deepEqual(await loadBackup(file, () => {}), { added: 1, failed: 0, missing: 0, error: undefined });
   store.state.ready = false;
   const { city, styleNotes, styles } = docs['settings/main'];
   assert.deepEqual([city, styleNotes, styles], ['Oslo', 'plain', ['smart']]);
@@ -127,13 +127,46 @@ test('a backup brings photos back as they were', async () => {
   });
   assert.equal(await saveBackup(() => {}), 1);
   Object.assign(store.state, { items: [], lookbook: [] });
-  assert.deepEqual(await loadBackup(file, () => {}), { added: 3, failed: 0 });
+  const { upload: works } = apis.assets;
+  const full = Object.assign(new Error('full'), { code: 'quota_or_state' });
+  apis.assets.upload = async () => { throw full; };
+  assert.deepEqual(await loadBackup(file, () => {}), { added: 1, failed: 2, missing: 1, error: full }, 'says why it failed');
+  apis.assets.upload = works;
+  assert.deepEqual(await loadBackup(file, () => {}), { added: 3, failed: 0, missing: 1, error: undefined });
   store.state.ready = false;
   assert.deepEqual([docs['items/p1'].photo, docs['items/p2'].photo, docs['lookbook/p3'].photo], [null, 'back', 'back']);
   assert.equal(docs['items/p2'].wears, 3);
   assert.deepEqual(uploaded, [bytes, bytes]);
   apis.assets.upload = upload;
   globalThis.fetch = fetch;
+});
+
+test('loading a backup shows why it failed and which photos are missing', async () => {
+  const made = [];
+  const element = () => {
+    const el = { dataset: {}, style: { setProperty() {} }, classList: { toggle() {} }, append() {}, replaceChildren() {}, setAttribute() {} };
+    made.push(el);
+    return el;
+  };
+  const { document } = globalThis;
+  const { upload } = apis.assets;
+  globalThis.document = { createElement: element, createElementNS: element, getElementById: element };
+  const { setupSettings } = await import('../app/views/settings.js');
+  setupSettings();
+  const input = made.find((el) => el.id === 'load-backup');
+  const status = made.find((el) => el.role === 'status');
+  const jeans = (id, photo) => ({ id, type: 'jeans', photo });
+  input.files = [new Blob([JSON.stringify({
+    app: 'wardrobe', version: 1, items: [jeans('s1', 'here'), jeans('s2', 'lost')], photos: { here: 'data:image/jpeg;base64,AA==' },
+  })])];
+  apis.assets.upload = async () => { throw Object.assign(new Error('full'), { code: 'quota_or_state' }); };
+  Object.assign(store.state, { ready: true, items: [], lookbook: [] });
+  input.onchange();
+  await new Promise((resolve) => { setTimeout(resolve, 20); });
+  assert.match(status.textContent, /^1 added, 1 failed\. Photo storage is full\..*Photos missing in this file: 1\.$/);
+  store.state.ready = false;
+  apis.assets.upload = upload;
+  globalThis.document = document;
 });
 
 test('a list says what was not done, and stops when the rest would fail too', async () => {

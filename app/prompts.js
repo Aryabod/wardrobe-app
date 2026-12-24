@@ -1,7 +1,7 @@
 // The type rules and styling principles are adapted from Wardrowbe's prompts (MIT, see NOTICE).
-import { TYPES, WARMTH, FORMALITY, SEASONS, COLOURS } from './core/vocabulary.js';
+import { TYPES, WARMTH, FORMALITY, SEASONS, COLOURS, typeName } from './core/vocabulary.js';
 import { SKIES } from './core/weather.js';
-import { EXAMPLES } from './core/examples.js';
+import { EXAMPLES, pickedExample } from './core/examples.js';
 
 const list = (values) => values.join(', ');
 
@@ -57,8 +57,16 @@ Use only a page with a current forecast for that exact date. Ignore old pages an
 Reply with only this JSON object, temperatures in Celsius:
 {"minC": number, "maxC": number, "rainChance": number from 0 to 100, "sky": one of "${SKIES.join('", "')}", "summary": "at most 8 words", "source": "https://..."}`;
 
-export const describeItem = (item) => [
-  item.colour, item.type, `${item.warmth} warmth`, item.formality, item.seasons.join('/') || 'all year',
+// The picked example says more than the type, but it is only the closest picture there is.
+function kind(item) {
+  const { type } = item;
+  const example = pickedExample(item);
+  const telling = example && example !== type && EXAMPLES[type].length > 1;
+  return telling ? `${typeName(type)} (looks like ${example})` : typeName(type);
+}
+
+const describeItem = (item) => [
+  item.colour, kind(item), `${item.warmth} warmth`, item.formality, item.seasons.join('/') || 'all year',
 ].filter(Boolean).join(', ');
 
 export const outfitPrompt = ({ items, weather, occasion, levels, style, styleNotes, today }) => `Put together 3 different outfits for ${WEARER} from his own clothes.
@@ -76,7 +84,7 @@ Rules:
 - Each outfit is a top, a bottom and shoes. Add layers when it is cold, and an outer layer for cold or rain.
 - At most one item per body part. Accessories only when they add something.
 - Colours: tones of one colour, or neutrals with one accent. At most 3 colours besides neutrals.
-- Every piece suits the occasion and is about as formal as the others. Joggers go with sneakers, never with a shirt, blazer or leather shoes.
+- Every piece suits the occasion and is about as formal as the others. Joggers go with sneakers, never with a button-up, blazer or leather shoes.
 - A belt matches the colour of leather shoes.
 - Balance loose with fitted, and mix textures. Layers should still look good when the outer one comes off.
 - Use different tops and bottoms across the outfits where possible. Best outfit first.

@@ -119,10 +119,10 @@ const alsoWorn = (plan) => Object.entries(plan.worn ?? {}).filter(([key]) => key
 
 export async function wearOutfit(option) {
   const others = alsoWorn(todayPlan());
-  const before = Object.fromEntries(inOutfit(option).map(({ id, wears = 0, totalWears = 0, lastWorn = null }) => {
+  const before = Object.fromEntries(inOutfit(option).map(({ id, wears = 0, totalWears = 0, lastWorn = null, washedOn = null }) => {
     // Already counted today, so what it was before that is what Undo needs.
     const counted = wears > 0 && lastWorn === localDate() && others.find((other) => other.before?.[id]);
-    return [id, counted ? counted.before[id] : { wears, totalWears, lastWorn }];
+    return [id, counted ? counted.before[id] : { wears, totalWears, lastWorn, washedOn }];
   }));
   const key = wornKey(todayPlan());
   // Saved before the wears, so Undo also works when some of those fail.

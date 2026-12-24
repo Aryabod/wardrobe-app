@@ -35,11 +35,14 @@ export const EXAMPLES = {
   accessory: [null, 'gloves'],
 };
 
+// The picture that was picked for this type, or null.
+export const pickedExample = ({ type, example }) => (example && EXAMPLES[type]?.includes(example) ? example : null);
+
 // The example picture that stands in for an item's own photo, or null.
-export function exampleOf({ type, photo, example }) {
-  const names = EXAMPLES[type];
-  if (photo || !names) return null;
-  return names.includes(example) ? example : names[0];
+export function exampleOf(item) {
+  const names = EXAMPLES[item.type];
+  if (item.photo || !names) return null;
+  return pickedExample(item) ?? names[0];
 }
 
 export const isCutOut = (item) => Boolean(item.cut || exampleOf(item));
@@ -57,9 +60,9 @@ export function readPieces(answer, items) {
       if (words(raw?.text)) skipped.push(words(raw.text));
       continue;
     }
-    const piece = { ...tags, example: exampleOf({ type: tags.type, example: raw.picture }), text: words(raw.text) };
+    const piece = { ...tags, example: pickedExample({ type: tags.type, example: raw.picture }), text: words(raw.text) };
     const count = Math.min(Math.max(1, Math.floor(Number(raw.count)) || 1), MOST - pieces.length);
-    for (let n = 0; n < count; n += 1) pieces.push({ ...piece, owned: similarItems(tags, items).length > 0 });
+    for (let n = 0; n < count; n += 1) pieces.push({ ...piece, owned: similarItems(piece, items).length > 0 });
   }
   const look = (piece) => (piece.colour ? (piece.owned ? 1 : 2) : 0);
   return { pieces: pieces.sort((a, b) => look(a) - look(b)), skipped };

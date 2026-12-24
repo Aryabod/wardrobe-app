@@ -68,6 +68,7 @@ test('outfits are suggested, rejected, worn and dropped when the weather changes
   const plan = () => stylist.todayPlan();
   const first = stylist.optionFor(plan());
   assert.equal(first.title, 'Best match');
+  assert.equal(first.plain, true, 'marked as picked without advice');
 
   await stylist.reject(first);
   assert.ok(stylist.lookFor(plan()).rejected.length);
@@ -192,6 +193,24 @@ test('undo of a second outfit takes back the wear after a wash in between', asyn
   await stylist.undoWear(stylist.wornFor(stylist.todayPlan()));
 });
 
+test('undo after a wash leaves the wear that came later', async () => {
+  const jeans = item('jeans', { wears: 2, totalWears: 2, lastWorn: '2026-01-02' });
+  const path = `items/${jeans.id}`;
+  const load = () => { state.items = [{ ...docs[path], id: jeans.id }]; };
+  const { id, ...data } = jeans;
+  docs[path] = data;
+  load();
+  delete docs['daily/today'];
+  state.daily = {};
+  await stylist.wearOutfit({ ids: [id], title: '' });
+  load();
+  await store.washItems([id]);
+  await store.wearItem(id);
+  load();
+  await stylist.undoWear(stylist.wornFor(stylist.todayPlan()));
+  assert.equal(docs[path].wears, 1);
+});
+
 test('"Not this" keeps finding outfits in a big wardrobe', async () => {
   const smart = { formality: 'smart-casual' };
   state.items = [...Array.from({ length: 14 }, () => item('t-shirt', smart)), item('jeans', smart), item('sneakers', smart)];
@@ -253,7 +272,13 @@ test('a piece in a shop is compared with what is owned', async () => {
 
 test('the page finds outfits by itself, starts over after all were rejected, and never asks forever', async () => {
   let looks = 0;
-  const element = () => ({ dataset: {}, style: { setProperty() {} }, classList: { toggle() {} }, append() {}, replaceChildren() {}, setAttribute() {} });
+  const made = [];
+  const element = () => {
+    const el = { dataset: {}, style: { setProperty() {} }, classList: { toggle() {} }, append() {}, replaceChildren() {}, setAttribute() {} };
+    made.push(el);
+    return el;
+  };
+  const note = () => made.splice(0).find((el) => el.textContent?.startsWith('Picked without'))?.textContent;
   globalThis.location = { hash: '' };
   globalThis.document = {
     createElement: element,
@@ -280,6 +305,16 @@ test('the page finds outfits by itself, starts over after all were rejected, and
   await stylist.choose({ looks: {} });
   await settle();
   assert.ok(option());
+  assert.equal(note(), 'Picked without styling advice. busy');
+  // Another outfit, with advice, while the last question still failed.
+  const { looks: saved } = stylist.todayPlan();
+  await stylist.choose({ looks: Object.fromEntries(Object.entries(saved).map(([key, look]) => [
+    key, { ...look, options: look.options.map(({ plain, ...advised }) => advised) },
+  ])) });
+  looks = 0;
+  today.renderToday();
+  assert.ok(made.length, 'drawn again');
+  assert.equal(note(), undefined);
   // The only top turns out to be a belt, and then trousers are added.
   state.items = [{ ...top, type: 'belt' }, jeans, item('trousers', smart)];
   assert.ok(stylist.hasNewClothes(stylist.todayPlan()));

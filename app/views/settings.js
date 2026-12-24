@@ -1,4 +1,4 @@
-import { $, h, capital, euro, label, run } from '../ui.js';
+import { $, h, capital, euro, label, problem, run } from '../ui.js';
 import { bar, openForm, readWears, showWears, textField, wearChoice } from '../sheets.js';
 import { state, changeSetting } from '../store.js';
 import { saveBackup, loadBackup } from '../backup.js';
@@ -186,10 +186,11 @@ function backup() {
       if (!picked) return;
       run(file, async () => {
         file.value = '';
-        const { added, failed } = await loadBackup(picked, (i, n) => { status.textContent = `Adding ${i} of ${n}. Keep this page open.`; });
-        status.textContent = failed
-          ? `${added} added, ${failed} failed. Load the same file again to continue.`
-          : `Backup loaded, ${added} added.`;
+        const { added, failed, missing, error } = await loadBackup(picked, (i, n) => { status.textContent = `Adding ${i} of ${n}. Keep this page open.`; });
+        status.textContent = [
+          failed ? `${added} added, ${failed} failed. ${problem(error)} Loading the same file again adds only the rest.` : `Backup loaded, ${added} added.`,
+          missing && `Photos missing in this file: ${missing}.`,
+        ].filter(Boolean).join(' ');
       });
     },
   });

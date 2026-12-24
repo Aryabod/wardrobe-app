@@ -46,6 +46,7 @@ export async function saveBackup(onProgress) {
 }
 
 // Adds what is not here yet, so loading the same file again continues where it stopped.
+// missing: how many were added without their photo, because the file does not have it.
 export async function loadBackup(file, onProgress) {
   const { settings, items, lookbook, photos } = readBackup(await file.text());
   checkReady();
@@ -54,16 +55,20 @@ export async function loadBackup(file, onProgress) {
     return list.filter((row) => !here.has(row.id)).map((row) => ({ ...row, collection }));
   });
   let done = 0;
+  let missing = 0;
+  let error;
   setAdding(true);
   try {
     await fillSettings(settings);
     const failed = await inBatches(rows, async ({ collection, id, data }) => {
       const { photo, ...rest } = data;
-      await savePhotoRow(collection, id, toBlob(photos[photo]), rest);
+      const blob = toBlob(photos[photo]);
+      await savePhotoRow(collection, id, blob, rest).catch((e) => { error = e; throw e; });
       done += 1;
+      if (photo && !blob) missing += 1;
       onProgress(done, rows.length);
     }, 3);
-    return { added: done, failed };
+    return { added: done, failed, missing, error };
   } finally {
     setAdding(false);
   }

@@ -23,9 +23,11 @@ export function wear(item, today) {
   };
 }
 
-// Puts back how an item was before it was worn today. A wash since then stays.
-export const unwear = (item, { wears, totalWears, lastWorn }, today) => (
-  item.lastWorn === today && item.wears > 0 ? { ...item, wears, totalWears, lastWorn } : item);
+// Puts back how an item was before it was worn today. A wash since then stays, and so do wears after it.
+export function unwear(item, { wears, totalWears, lastWorn, washedOn }, today) {
+  const washedSince = item.washedOn === today && washedOn !== today;
+  return item.lastWorn === today && item.wears > 0 && !washedSince ? { ...item, wears, totalWears, lastWorn } : item;
+}
 
 // Back from the laundry without a wash, good for one more wear.
 export const rewear = (item, limits) => (inLaundry(item, limits) ? { ...item, wears: wearLimit(item, limits) - 1 } : item);

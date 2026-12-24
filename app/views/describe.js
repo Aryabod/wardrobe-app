@@ -3,7 +3,7 @@ import { choice, openForm } from '../sheets.js';
 import { addDescribed, setAdding, typedItems } from '../store.js';
 import { readDescription } from '../stylist.js';
 import { similarItems } from '../core/buying.js';
-import { EXAMPLES } from '../core/examples.js';
+import { EXAMPLES, pickedExample } from '../core/examples.js';
 import { COLOURS, itemName, typeName } from '../core/vocabulary.js';
 import { TYPE_GROUPS } from './items.js';
 
@@ -55,13 +55,13 @@ function pieceCard(piece, onremove) {
     updatePicture(head, piece);
   };
   const pick = (key, props) => {
-    const el = choice({ ...props, onchange: () => { piece[key] = el.value; piece.owned = similarItems(piece, typedItems()).length > 0; if (key === 'type') showLooks(); update(); } });
+    const el = choice({ ...props, onchange: () => { piece[key] = el.value; if (key === 'type') showLooks(); piece.owned = similarItems(piece, typedItems()).length > 0; update(); } });
     el.value = piece[key];
     return el;
   };
   function showLooks() {
     const names = EXAMPLES[piece.type] ?? [];
-    if (!names.includes(piece.example)) piece.example = names[0] ?? null;
+    piece.example = pickedExample(piece);
     looks.replaceChildren(...(names.filter(Boolean).length > 1 ? [pick('example', { title: 'Looks like', groups: [{ values: names }] })] : []));
   }
   const fields = h('div', { hidden: Boolean(piece.colour) },

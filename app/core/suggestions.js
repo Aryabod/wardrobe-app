@@ -33,7 +33,7 @@ export function readOutfits(answer, listed, weather) {
 // Without an answer, the ranking alone still gives a sensible outfit.
 export function plainOutfit(ranked, weather) {
   const outfit = completeOutfit([], ranked, weather);
-  return outfit && { ids: outfit.map((item) => item.id), title: 'Best match', why: 'Chosen by weather, occasion and what you wore lately.', tip: '' };
+  return outfit && { ids: outfit.map((item) => item.id), title: 'Best match', why: 'Chosen by weather, occasion and what you wore lately.', tip: '', plain: true };
 }
 
 // The first option that is still clean and not rejected.
