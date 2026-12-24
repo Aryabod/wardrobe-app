@@ -26,8 +26,7 @@ async function work(name, action, onProblem) {
   onProblem('');
   renderToday();
   try {
-    const issue = await action();
-    if (issue) onProblem(problem(issue));
+    await action();
   } catch (e) {
     onProblem(problem(e));
   }
@@ -50,10 +49,9 @@ const needsOutfit = (plan) => !wornFor(plan) && (!optionFor(plan) || hasNewCloth
 const findOutfit = () => {
   const key = outfitKey();
   return work('outfit', async () => {
-    const issue = await suggest();
+    await suggest();
     // "Not this" can come back to the same choices later. If an outfit is still needed, asking again would go on forever.
     if (!needsOutfit(todayPlan())) tried.delete(key);
-    return issue;
   }, (text) => { outfitProblem = text; });
 };
 
@@ -149,7 +147,8 @@ function outfitCard(option, worn) {
     h('p', { className: 'soft why', textContent: option.why }),
     !fixed && h('p', { className: 'soft small hint', textContent: 'Tap a piece to swap only that one.' }),
     option.tip && h('p', { className: 'tip' }, icon('today'), h('span', { textContent: option.tip })),
-    option.plain && h('p', { className: 'soft small hint', textContent: `Picked without styling advice. ${option.issue ? problem(option.issue) : ''}`.trim() }));
+    option.plain && h('p', { className: 'soft small hint', textContent: `Picked without styling advice. ${option.issue ? problem(option.issue) : ''}`.trim() }),
+    option.plain && !fixed && !busy && h('button', { className: 'text small', textContent: 'Ask again', onclick: findOutfit }));
 }
 
 const NAMES = { top: ['top', 'tops'], bottom: ['pair of trousers', 'trousers'] };

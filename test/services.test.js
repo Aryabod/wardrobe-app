@@ -64,11 +64,12 @@ test('outfits are suggested, rejected, worn and dropped when the weather changes
   state.items = ['shirt', 'sweater', 'jeans', 'sneakers'].map((type) => item(type, { formality: 'smart-casual' }));
   for (const { id, ...data } of state.items) docs[`items/${id}`] = data;
   answer = new Error('busy');
-  assert.equal(await stylist.suggest(), answer);
+  await stylist.suggest();
   const plan = () => stylist.todayPlan();
   const first = stylist.optionFor(plan());
   assert.equal(first.title, 'Best match');
   assert.equal(first.plain, true, 'marked as picked without advice');
+  assert.equal(first.issue.message, 'busy');
 
   await stylist.reject(first);
   assert.ok(stylist.lookFor(plan()).rejected.length);
@@ -277,7 +278,8 @@ test('a piece in a shop is compared with what is owned', async () => {
 test('the page finds outfits by itself, starts over after all were rejected, and never asks forever', async () => {
   let looks = 0;
   const { made, element } = fakePage();
-  const note = () => made.splice(0).find((el) => el.textContent?.startsWith('Picked without'))?.textContent;
+  const last = (start) => made.findLast((el) => el.textContent?.startsWith(start));
+  const note = () => last('Picked without')?.textContent;
   globalThis.location = { hash: '' };
   globalThis.document = {
     createElement: element,
@@ -314,15 +316,19 @@ test('the page finds outfits by itself, starts over after all were rejected, and
   await settle();
   today.renderToday();
   assert.equal(note(), 'Picked without styling advice. busy');
-  // An outfit with advice has no note, also while the last question failed.
-  const { looks: saved } = stylist.todayPlan();
-  await stylist.choose({ looks: Object.fromEntries(Object.entries(saved).map(([key, look]) => [
-    key, { ...look, options: look.options.map(({ plain, ...advised }) => advised) },
-  ])) });
-  looks = 0;
-  today.renderToday();
-  assert.ok(made.length, 'drawn again');
-  assert.equal(note(), undefined);
+  // Asking again keeps the outfit when it fails, and gets advice when it works.
+  const askAgain = async (next) => {
+    answer = next;
+    looks = 0;
+    const button = last('Ask again');
+    made.length = 0;
+    await button.onclick();
+  };
+  await askAgain(new Error('still busy'));
+  assert.equal(note(), 'Picked without styling advice. still busy');
+  await askAgain({ outfits: [{ items: [1, 2], title: 'Advised' }] });
+  assert.ok(last('Advised'));
+  assert.deepEqual([note(), last('Ask again')], [undefined, undefined]);
   // The only top turns out to be a belt, and then trousers are added.
   state.items = [{ ...top, type: 'belt' }, jeans, item('trousers', smart)];
   assert.ok(stylist.hasNewClothes(stylist.todayPlan()));

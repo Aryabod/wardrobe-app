@@ -69,7 +69,7 @@ const suited = (plan) => typedItems().filter((item) => suitsDay(item, dayOf(plan
 // Whether suitable clothes were added since the outfit was picked. False for a mix with a swapped piece, which stays.
 export const hasNewClothes = (plan) => lookFor(plan).suited < suited(plan);
 
-// Saves new options for the current choices. Resolves to the problem if only the ranking could be used.
+// Saves new options for the current choices. If only the ranking could be used, the reason is saved with it.
 export async function suggest() {
   const plan = todayPlan();
   const weather = weatherNow();
@@ -79,10 +79,9 @@ export async function suggest() {
   // Rejected clothes go first, or they could fill the whole shortlist.
   const items = suitable(shortlist(withoutRejected(ranking(plan), rejected)), levels);
   const plain = plainOutfit(items, weather);
-  if (!plain) return null;
+  if (!plain) return;
 
   let options = [];
-  let issue = null;
   try {
     const { styleNotes } = state.settings;
     options = readOutfits(await platform.askJson(
@@ -90,12 +89,9 @@ export async function suggest() {
       { cache: false },
     ), items, weather);
   } catch (e) {
-    issue = e;
+    plain.issue = { code: e.code ?? null, message: e.message ?? null };
   }
-  // Saved with its reason, so the note about it fits this outfit.
-  if (issue) plain.issue = { code: issue.code ?? null, message: issue.message ?? null };
   await saveLook(lookKey(plan), (look) => ({ ...look, options: options.length ? options : [plain], suited: count }));
-  return issue;
 }
 
 export async function reject(option) {
