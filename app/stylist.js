@@ -71,6 +71,8 @@ export const hasNewClothes = (plan) => lookFor(plan).suited < suited(plan);
 // Saves new options for the current choices. If only the ranking could be used, the reason is saved with it.
 export async function suggest() {
   const plan = todayPlan();
+  // Settings can change before the answer is there.
+  const key = lookKey(plan);
   const weather = weatherNow();
   const levels = state.settings.occasions[plan.occasion];
   const { rejected } = lookFor(plan);
@@ -90,7 +92,7 @@ export async function suggest() {
   } catch (e) {
     plain.issue = { code: e.code ?? null, message: e.message ?? null };
   }
-  await saveLook(lookKey(plan), (look) => ({ ...look, options: options.length ? options : [plain], suited: count }));
+  await saveLook(key, (look) => ({ ...look, options: options.length ? options : [plain], suited: count }));
 }
 
 export async function reject(option) {

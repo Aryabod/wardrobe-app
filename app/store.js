@@ -117,7 +117,8 @@ async function tag(id, blob) {
   }
   const tags = cleanTags(answer);
   if (!tags.type) throw new Error('The type was not recognised');
-  await changeItem(id, (item) => ({ ...item, ...tags }));
+  // A type picked by hand in the meantime stays, with everything else about the item.
+  await changeItem(id, (item) => (Object.hasOwn(TYPES, item.type ?? '') ? item : { ...item, ...tags }));
 }
 
 export async function tagItem(item) {

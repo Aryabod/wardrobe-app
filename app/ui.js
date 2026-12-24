@@ -87,19 +87,25 @@ export function segments(name, title, values, onpick) {
     ...inputs.map((input) => h('label', {}, input, capital(input.value))));
 }
 
-// A button that asks for a second tap before it does something that cannot be undone.
+// A button that asks for a second tap, soon after the first, before it does something that cannot be undone.
 export function twoTap(props, sureText, action) {
+  let waiting;
+  const reset = () => {
+    delete button.dataset.sure;
+    button.textContent = props.textContent;
+  };
   const button = h('button', {
     ...props,
     onclick: async () => {
       if (button.dataset.sure) {
+        clearTimeout(waiting);
         await run(button, action);
-        delete button.dataset.sure;
-        button.textContent = props.textContent;
+        reset();
         return;
       }
       button.dataset.sure = 'yes';
       button.textContent = sureText;
+      waiting = setTimeout(reset, 6000);
     },
   });
   return button;

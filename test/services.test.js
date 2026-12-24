@@ -251,8 +251,16 @@ test('changing what an occasion means asks for a new outfit', async () => {
   await stylist.suggest();
   assert.ok(stylist.optionFor(stylist.todayPlan()));
   const { occasion } = stylist.todayPlan();
-  state.settings = { ...state.settings, occasions: { ...state.settings.occasions, [occasion]: ['formal'] } };
+  const mean = (level) => { state.settings = { ...state.settings, occasions: { ...state.settings.occasions, [occasion]: [level] } }; };
+  mean('formal');
   assert.equal(stylist.optionFor(stylist.todayPlan()), undefined);
+  // Also when it changes before the answer is there.
+  const asking = stylist.suggest();
+  mean('casual');
+  await asking;
+  assert.equal(stylist.optionFor(stylist.todayPlan()), undefined);
+  mean('formal');
+  assert.ok(stylist.optionFor(stylist.todayPlan()), 'kept for what it was picked for');
 });
 
 test('a piece in a shop is compared with what is owned', async () => {

@@ -196,6 +196,40 @@ test('a new item is kept when tagging fails', async () => {
   assert.equal(docs['items/new'].colour, 'navy');
 });
 
+test('a type picked while the tags are on their way stays', async () => {
+  const { json } = apis.sample;
+  apis.sample.json = async () => {
+    await store.changeItem('new', (i) => ({ ...i, type: picked, colour: 'black' }));
+    return { type: 'jacket', colour: 'grey' };
+  };
+  let picked = 'coat';
+  await store.addItem(new Blob(['x']));
+  assert.deepEqual([docs['items/new'].type, docs['items/new'].colour], ['coat', 'black']);
+  picked = 'dress';
+  await store.addItem(new Blob(['x']));
+  assert.equal(docs['items/new'].type, 'jacket', 'a type the app does not have is replaced');
+  apis.sample.json = json;
+});
+
+test('a second tap counts only soon after the first', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { document } = globalThis;
+  const { element } = fakePage();
+  globalThis.document = { createElement: element, getElementById: element };
+  const { twoTap } = await import('../app/ui.js');
+  let done = 0;
+  const button = twoTap({ textContent: 'Remove' }, 'Tap again', async () => { done += 1; });
+  await button.onclick();
+  assert.equal(button.textContent, 'Tap again');
+  t.mock.timers.tick(6000);
+  assert.equal(button.textContent, 'Remove');
+  await button.onclick();
+  assert.equal(done, 0, 'counts as a first tap again');
+  await button.onclick();
+  assert.deepEqual([done, button.textContent], [1, 'Remove']);
+  globalThis.document = document;
+});
+
 test('deleting an item deletes its photo', async () => {
   await store.removeItem({ id: 'new', photo: 'photo1' });
   assert.equal(docs['items/new'], undefined);
