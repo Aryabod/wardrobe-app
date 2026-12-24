@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wardrobe</title>
+<meta name="claude:search" content="A personal wardrobe app for the phone. Suggests an outfit each day from the weather, the occasion and clean clothes, laid out like a flat lay from cut-out photos. Also a photo wardrobe with tags, clothes added from a description with example photos, laundry and ironing lists, a lookbook, a check before buying something new, shopping ideas for gaps, and backups. White and dark sections with a floating tab bar.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-tab="today">
+<header>
+<div><p id="summary">Loading your wardrobe…</p><h1 id="title">Today</h1></div>
+<button id="add" class="round" aria-label="Add" hidden></button>
+<input id="add-photos" type="file" accept="image/*" multiple aria-label="Photos" hidden>
+<button id="open-settings" class="round" aria-label="Settings"></button>
+</header>
+<main>
+<section id="today"></section>
+<section id="items" hidden></section>
+<section id="care" hidden></section>
+<section id="shop" hidden></section>
+</main>
+<nav aria-label="Main"></nav>
+<dialog id="editor" tabindex="-1" autofocus aria-labelledby="editor-title"></dialog>
+<dialog id="settings" tabindex="-1" autofocus aria-labelledby="settings-title"></dialog>
+<dialog id="form" tabindex="-1" autofocus aria-labelledby="form-title"></dialog>
+<dialog id="picker" tabindex="-1" autofocus aria-labelledby="picker-title"></dialog>
+<p id="message" role="alert" hidden></p>
+<script type="module" src="main.js"></script>
+</body>
+</html>

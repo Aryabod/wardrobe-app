@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { EXAMPLES, exampleOf, isCutOut, readPieces } from '../app/core/examples.js';
+import { readBackup } from '../app/core/backup.js';
+import { TYPES } from '../app/core/vocabulary.js';
+import { item } from './helpers.js';
+
+test('every example belongs to a known type and has a picture', () => {
+  for (const [type, names] of Object.entries(EXAMPLES)) {
+    assert.ok(Object.hasOwn(TYPES, type), type);
+    for (const name of names) if (name) assert.ok(existsSync(new URL(`../app/examples/${name}.webp`, import.meta.url)), name);
+  }
+});
+
+test('an example shows only while there is no own photo, and follows the type', () => {
+  const coat = item('coat', { example: 'puffer', photo: null });
+  assert.equal(exampleOf(coat), 'puffer');
+  assert.ok(isCutOut(coat));
+  assert.equal(exampleOf({ ...coat, type: 'jeans' }), 'jeans');
+  assert.equal(exampleOf({ ...coat, photo: 'p1' }), null);
+  assert.equal(isCutOut({ ...coat, photo: 'p1' }), false);
+  assert.equal(exampleOf(item('accessory')), null);
+  assert.equal(exampleOf(item('bag')), null);
+  assert.equal(exampleOf({ type: null }), null);
+});
+
+test('a described list becomes separate pieces, unclear ones first', () => {
+  const answer = {
+    items: [
+      { text: '2 white t-shirts', type: 't-shirt', colour: 'white', count: 2 },
+      { text: 'Black sweater', type: 'sweater', colour: 'black', picture: 'sweater' },
+      { text: 'Long coat', type: 'coat', colour: null, picture: 'long-coat', count: 'one' },
+      { text: 'Gloves', type: 'accessory', colour: 'black', picture: 'gloves' },
+      { text: 'Charger', type: 'cable' },
+    ],
+    skipped: ['toothbrush', 5],
+  };
+  const { pieces, skipped } = readPieces(answer, [item('sweater')]);
+  assert.deepEqual(pieces.map((piece) => piece.text), ['Long coat', 'Black sweater', '2 white t-shirts', '2 white t-shirts', 'Gloves']);
+  assert.deepEqual(pieces.map((piece) => piece.owned), [false, true, false, false, false]);
+  assert.equal(pieces.at(-1).example, 'gloves');
+  assert.notEqual(pieces[2], pieces[3]);
+  assert.deepEqual(skipped, ['toothbrush', 'Charger']);
+  assert.deepEqual(readPieces(null, []), { pieces: [], skipped: [] });
+  assert.equal(readPieces({ items: [{ type: 'jeans', count: 1e9 }] }, []).pieces.length, 100);
+});
+
+test('a backup keeps which example an item shows', () => {
+  const items = [
+    { id: 'a', type: 'coat', colour: 'black', example: 'puffer' },
+    { id: 'b', type: 'coat', colour: 'black', example: '../x' },
+    { id: 'c', type: 'coat', colour: 'black' },
+  ];
+  const { items: read } = readBackup(JSON.stringify({ app: 'wardrobe', version: 1, items }));
+  assert.deepEqual(read.map((row) => row.data.example), ['puffer', 'long-coat', undefined]);
+});

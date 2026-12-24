@@ -1,0 +1,117 @@
+// Adapted from Wardrowbe's garment vocabulary (MIT, see NOTICE).
+
+// Menswear only.
+// slot: where the piece sits on the body.
+// limit: wears before washing, null = never washed.
+export const TYPES = {
+  't-shirt': { slot: 'base', limit: 1 },
+  shirt: { slot: 'base', limit: 1 },
+  polo: { slot: 'base', limit: 1 },
+  top: { slot: 'base', limit: 1 },
+  'tank-top': { slot: 'base', limit: 1 },
+  sweater: { slot: 'layered', limit: 3 },
+  sweatshirt: { slot: 'layered', limit: 4 },
+  hoodie: { slot: 'hoodie', limit: 4 },
+  cardigan: { slot: 'mid', limit: 5 },
+  vest: { slot: 'mid', limit: 5 },
+  // Mid rather than outer, so a coat can go over it.
+  blazer: { slot: 'mid', limit: 5 },
+  jacket: { slot: 'outer', limit: 10 },
+  // Includes parkas and puffers.
+  coat: { slot: 'outer', limit: null },
+  poncho: { slot: 'outer', limit: 8 },
+  jeans: { slot: 'bottom', limit: 4 },
+  trousers: { slot: 'bottom', limit: 4 },
+  joggers: { slot: 'bottom', limit: 4 },
+  shorts: { slot: 'bottom', limit: 3 },
+  overalls: { slot: 'bottom', limit: 5 },
+  suit: { slot: 'suit', limit: 5 },
+  socks: { slot: 'socks', limit: 1 },
+  shoes: { slot: 'footwear', limit: null },
+  sneakers: { slot: 'footwear', limit: null },
+  boots: { slot: 'footwear', limit: null },
+  sandals: { slot: 'footwear', limit: null },
+  tie: { slot: 'accessory', limit: null },
+  hat: { slot: 'accessory', limit: null },
+  scarf: { slot: 'accessory', limit: null },
+  belt: { slot: 'accessory', limit: null },
+  bag: { slot: 'accessory', limit: null },
+  watch: { slot: 'accessory', limit: null },
+  accessory: { slot: 'accessory', limit: null },
+};
+
+export const WARMTH = ['light', 'medium', 'warm'];
+
+// Shown instead of the type where that alone is not clear.
+const TYPE_NAMES = { shirt: 'button-up', top: 'long sleeve' };
+export const typeName = (type) => TYPE_NAMES[type] ?? type;
+
+// Ordered, so the distance between two entries is meaningful.
+export const FORMALITY = ['very-casual', 'casual', 'smart-casual', 'business-casual', 'formal', 'very-formal'];
+
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+
+export const OCCASIONS = {
+  office: ['smart-casual', 'business-casual', 'formal'],
+  daily: ['very-casual', 'casual', 'smart-casual'],
+  'going out': ['smart-casual', 'business-casual', 'formal'],
+};
+
+export const DEFAULT_SETTINGS = {
+  city: '',
+  occasions: OCCASIONS,
+  styles: ['casual', 'classic', 'minimalist', 'sporty', 'streetwear', 'elegant'],
+  // Highest price per item, in euros.
+  budgets: [{ name: 'low', max: 30 }, { name: 'medium', max: 80 }, { name: 'high', max: 200 }],
+  // Wear limits that differ from TYPES, by type.
+  limits: {},
+  // Written from the lookbook photos.
+  styleNotes: '',
+};
+
+export const COLOURS = {
+  black: '#1a1a1a',
+  white: '#fafafa',
+  grey: '#808080',
+  navy: '#1b2a4a',
+  blue: '#4a7db8',
+  'light-blue': '#9cbfe0',
+  red: '#c44536',
+  burgundy: '#722f37',
+  pink: '#e8a0b0',
+  green: '#4a7c59',
+  olive: '#707b52',
+  yellow: '#d4a84b',
+  orange: '#d2691e',
+  purple: '#6b5b7a',
+  brown: '#8b5a3c',
+  tan: '#c9b896',
+  beige: '#d4c4a8',
+  cream: '#f5f5dc',
+  gold: '#b08d3c',
+  'light-gold': '#e0b97d',
+  silver: '#bfc1c2',
+};
+
+export const COLOUR_ALIASES = {
+  gray: 'grey',
+  charcoal: 'grey',
+  'off-white': 'cream',
+  ivory: 'cream',
+  wine: 'burgundy',
+  maroon: 'burgundy',
+  'army-green': 'olive',
+  'dark-blue': 'navy',
+  'royal-blue': 'blue',
+  teal: 'blue',
+  'sky-blue': 'light-blue',
+  'baby-blue': 'light-blue',
+  camel: 'tan',
+  khaki: 'tan',
+  rust: 'orange',
+  coral: 'pink',
+  rose: 'pink',
+  mauve: 'purple',
+  lavender: 'purple',
+  mustard: 'yellow',
+};

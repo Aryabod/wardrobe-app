@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanTags } from '../app/core/tags.js';
+import { OCCASIONS } from '../app/core/vocabulary.js';
+import { weatherScore, formalityScore, seasonScore, recencyScore, rankItems, suitsDay } from '../app/core/scoring.js';
+import { dropClashes, completeOutfit, mainPieces, withoutRejected, suitable } from '../app/core/outfits.js';
+import { runningLow, wardrobeGaps } from '../app/core/gaps.js';
+import { item } from './helpers.js';
+
+const cold = { minC: 1, maxC: 5, rainChance: 10 };
+const mild = { minC: 15, maxC: 20, rainChance: 10 };
+const hot = { minC: 27, maxC: 32, rainChance: 0 };
+const types = (outfit) => outfit?.map((i) => i.type);
+
+test('tags are limited to known values', () => {
+  assert.deepEqual(cleanTags({
+    type: 'T-Shirt', colour: 'cream/beige', warmth: 'light', formality: 'Smart Casual', seasons: ['Summer', 'monsoon'], needsIroning: 'yes',
+  }), {
+    type: 't-shirt', colour: 'cream', warmth: 'light', formality: 'smart-casual', seasons: ['summer'], needsIroning: false,
+  });
+  assert.deepEqual(['dark green', 'Gray', 'light blue', 'Light gold', 'charcoal', 'constructor'].map((colour) => cleanTags({ colour }).colour),
+    ['green', 'grey', 'light-blue', 'light-gold', 'grey', null]);
+  assert.equal(cleanTags(null).type, null);
+});
+
+test('weather prefers warm items in the cold and light ones in the heat', () => {
+  const warm = item('sweater', { warmth: 'warm' });
+  const light = item('t-shirt', { warmth: 'light' });
+  assert.ok(weatherScore(warm, cold) > weatherScore(light, cold));
+  assert.ok(weatherScore(light, hot) > weatherScore(warm, hot));
+  assert.equal(weatherScore(item('shorts'), cold), 0.05);
+  const swing = { minC: 8, maxC: 27, rainChance: 0 };
+  assert.ok(weatherScore(item('coat', { warmth: 'warm' }), swing) < weatherScore(item('jacket'), swing));
+});
+
+test('formality, season and recency', () => {
+  assert.equal(formalityScore(item('shirt', { formality: 'formal' }), OCCASIONS.office), 1);
+  assert.equal(formalityScore(item('shirt', { formality: 'casual' }), OCCASIONS.office), 0.5);
+  assert.equal(formalityScore(item('shirt', { formality: 'very-formal' }), ['very-casual']), 0.15);
+  const inSeasons = (...seasons) => seasonScore(item('shirt', { seasons }), '2026-12-22', mild);
+  assert.deepEqual([inSeasons(), inSeasons('winter'), inSeasons('spring'), inSeasons('summer')], [1, 1, 0.6, 0.2]);
+  assert.equal(recencyScore(item('shirt'), '2026-12-22'), 1);
+  assert.equal(recencyScore(item('shirt', { lastWorn: '2026-12-22' }), '2026-12-22'), 0.1);
+  assert.equal(recencyScore(item('shirt', { lastWorn: '2026-12-01' }), '2026-12-22'), 1);
+});
+
+test('ranking puts the best fit first and breaks ties by last worn', () => {
+  const old = item('shirt', { lastWorn: '2026-11-01' });
+  const recent = item('shirt', { lastWorn: '2026-12-01' });
+  const wrong = item('shirt', { formality: 'very-formal' });
+  const ranked = rankItems([wrong, recent, old], { weather: mild, allowed: OCCASIONS.daily, today: '2026-12-22' });
+  assert.deepEqual(ranked, [old, recent, wrong]);
+});
+
+test('what suits the day depends on the occasion and the weather', () => {
+  const office = { weather: cold, allowed: OCCASIONS.office };
+  assert.equal(suitsDay(item('jeans', { formality: 'casual' }), office), true);
+  assert.equal(suitsDay(item('joggers', { formality: 'very-casual' }), office), false);
+  assert.equal(suitsDay(item('joggers', { formality: 'very-casual' }), { weather: cold, allowed: ['very-casual'] }), true);
+  assert.equal(suitsDay(item('shorts', { formality: 'very-casual' }), { weather: cold, allowed: ['very-casual'] }), false);
+});
+
+test('clashing pieces are dropped, layers are kept', () => {
+  const look = ['t-shirt', 'shirt', 'sweater', 'blazer', 'coat', 'jeans', 'shorts', 'sneakers', 'hat', 'hat', 'scarf'].map((t) => item(t));
+  assert.deepEqual(types(dropClashes(look)), ['t-shirt', 'sweater', 'blazer', 'coat', 'jeans', 'sneakers', 'hat', 'scarf']);
+  assert.deepEqual(types(dropClashes([item('suit'), item('shirt'), item('trousers')])), ['suit', 'shirt']);
+});
+
+test('an outfit is completed from the ranking', () => {
+  const wardrobe = ['t-shirt', 'jeans', 'sneakers', 'coat'].map((t) => item(t));
+  assert.deepEqual(types(completeOutfit([], wardrobe, mild)), ['t-shirt', 'jeans', 'sneakers']);
+  assert.deepEqual(types(completeOutfit([], wardrobe, cold)), ['t-shirt', 'jeans', 'sneakers', 'coat']);
+  assert.deepEqual(types(completeOutfit([wardrobe[1]], wardrobe, mild)), ['jeans', 't-shirt', 'sneakers']);
+  assert.deepEqual(types(completeOutfit([], wardrobe, { ...mild, rainChance: 80 })), ['t-shirt', 'jeans', 'sneakers', 'coat']);
+});
+
+test('missing shoes and impossible outfits', () => {
+  assert.deepEqual(types(completeOutfit([], [item('shirt'), item('jeans')], mild)), ['shirt', 'jeans']);
+  assert.equal(completeOutfit([], [item('shirt'), item('boots')], mild), null);
+  assert.equal(completeOutfit([], [], mild), null);
+});
+
+test('"Not this" rejects the main pieces and never leaves you without clothes', () => {
+  const [tee, shirt, jeans, sneakers, coat] = ['t-shirt', 'shirt', 'jeans', 'sneakers', 'coat'].map((t) => item(t));
+  const all = [tee, shirt, jeans, sneakers, coat];
+  const rejected = mainPieces([tee, jeans, sneakers, coat]);
+  assert.deepEqual(rejected, [tee, jeans]);
+  assert.deepEqual(withoutRejected(all, rejected.map((i) => i.id)), [shirt, jeans, sneakers, coat], 'only pair of jeans returns');
+  assert.deepEqual(withoutRejected(all, [tee, shirt].map((i) => i.id)), all, 'all tops rejected, so they return');
+});
+
+test('gaps list what is missing, most lacking first', () => {
+  const office = { office: OCCASIONS.office };
+  const smart = { formality: 'smart-casual' };
+  const items = [
+    item('shirt', smart), item('shirt', smart), item('trousers', smart), item('jacket'),
+    item('shoes', { ...smart, seasons: ['summer'] }),
+  ];
+  assert.deepEqual(wardrobeGaps(items, office, 'winter'), [
+    { kind: 'shoes', occasion: 'office', want: 1, have: 0 },
+    { kind: 'outer layer', occasion: null, want: 1, have: 0 },
+    { kind: 'bottom', occasion: 'office', want: 2, have: 1 },
+    { kind: 'top', occasion: 'office', want: 3, have: 2 },
+  ]);
+  assert.deepEqual(wardrobeGaps(items, office, 'summer').map((g) => g.kind), ['bottom', 'top']);
+});
+
+test('clothes far from the occasion are left out, unless nothing else is there', () => {
+  const joggers = item('joggers', { formality: 'very-casual' });
+  const chinos = item('trousers', { formality: 'smart-casual' });
+  const shirt = item('shirt', { formality: 'casual' });
+  const parka = item('coat', { formality: 'very-casual' });
+  assert.deepEqual(suitable([joggers, chinos, shirt, parka], OCCASIONS.office), [chinos, shirt, parka]);
+  assert.deepEqual(suitable([joggers, shirt], OCCASIONS.office), [joggers, shirt]);
+});
+
+test('a warm coat is not added on a hot rainy day', () => {
+  const clothes = [item('t-shirt'), item('shorts'), item('coat', { warmth: 'warm' })];
+  const types = (weather) => completeOutfit([], clothes, weather).map(({ type }) => type);
+  assert.deepEqual(types({ minC: 20, maxC: 29, rainChance: 80 }), ['t-shirt', 'shorts']);
+  assert.deepEqual(types({ minC: 12, maxC: 17, rainChance: 80 }), ['t-shirt', 'shorts', 'coat']);
+});
+
+test('spring clothes count for winter, summer-only and bare ones do not', () => {
+  const only = (type, seasons) => wardrobeGaps([item(type, { seasons })], { uni: ['casual'] }, 'winter')
+    .find((gap) => gap.kind === (type === 'shirt' ? 'top' : 'shoes'))?.have;
+  assert.equal(only('shirt', ['spring', 'summer']), 1);
+  assert.equal(only('shirt', ['summer']), 0);
+  assert.equal(only('sneakers', ['spring', 'summer', 'autumn']), undefined);
+  assert.equal(only('sandals', ['spring', 'summer']), 0);
+});
+
+test('washing is suggested only when it helps', () => {
+  const smart = { formality: 'smart-casual' };
+  const office = { office: ['smart-casual'] };
+  const [shirt, trousers, second] = [item('shirt', smart), item('trousers', smart), item('trousers', smart)];
+  assert.deepEqual(runningLow([shirt, trousers], [second], office, 'winter'), [{ kind: 'bottom', occasion: 'office', left: 1 }]);
+  assert.deepEqual(runningLow([shirt, trousers], [], office, 'winter'), [], 'nothing to wash');
+  assert.deepEqual(runningLow([shirt, trousers, second], [item('trousers', smart)], office, 'winter'), [], 'enough left');
+  assert.deepEqual(runningLow([], [trousers], { gym: ['very-casual'] }, 'winter'), [], 'not for this occasion');
+});

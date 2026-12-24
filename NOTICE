@@ -1,0 +1,56 @@
+Parts of this project are adapted from Wardrowbe
+https://github.com/Anyesh/wardrowbe
+
+- app/core/vocabulary.js: clothing types, wash intervals, formality, colours
+- app/core/scoring.js: item scoring and weather rules
+- app/core/outfits.js: body-slot rules and outfit completion
+- app/prompts.js: the rules for telling clothing types apart, styling principles
+
+Wardrowbe is distributed under the following licence:
+
+MIT License
+
+Copyright (c) 2026 Anish S.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+The files in app/cutout/ remove the background from photos. They are unchanged copies of:
+
+- ort.wasm.min.mjs, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm: ONNX Runtime Web 1.31.1
+  https://github.com/microsoft/onnxruntime
+  MIT License, Copyright (c) Microsoft Corporation (same text as above)
+- u2netp.onnx: U-2-Net (small version), by Xuebin Qin and others
+  https://github.com/xuebinqin/U-2-Net
+  Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+
+
+The pictures in app/examples/ stand in for clothes without a photo of their own. They are cut out, made grey and
+smaller. All of them are free to use without conditions:
+
+- scarf: Smithsonian National Museum of African American History and Culture, CC0
+  https://nmaahc.si.edu/object/nmaahc_2011.172.1
+- belt: "Joshua Pitt Leather Belt", public domain
+  https://www.flickr.com/photos/54046845@N07/49708859521
+- tie: "Red necktie", CC0
+  https://www.rawpixel.com/image/6040177/red-necktie-free-public-domain-cc0-photo
+- watch: "Cadisen C8173 automatic wristwatch 2", CC0
+  https://commons.wikimedia.org/w/index.php?curid=97774133
+- all others: Clothing dataset, by Alexey Grigorev and contributors, CC0
+  https://github.com/alexeygrigorev/clothing-dataset
