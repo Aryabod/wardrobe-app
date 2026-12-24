@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { EXAMPLES, exampleOf, isCutOut, readPieces } from '../app/core/examples.js';
+import { EXAMPLES, exampleOf, isCutOut, readPieces, similarItems } from '../app/core/examples.js';
 import { readBackup } from '../app/core/backup.js';
 import { TYPES } from '../app/core/vocabulary.js';
 import { shoppingPrompt } from '../app/prompts.js';
@@ -24,6 +24,23 @@ test('an example shows only while there is no own photo, and follows the type', 
   assert.equal(exampleOf(item('accessory')), null);
   assert.equal(exampleOf(item('bag')), null);
   assert.equal(exampleOf({ type: null }), null);
+});
+
+test('only the same type and colour counts as similar', () => {
+  const jeans = { type: 'jeans', colour: 'navy' };
+  const items = [jeans, { type: 'jeans', colour: 'black' }, { type: 'chinos', colour: 'navy' }, { type: 'jeans', colour: null }];
+  assert.deepEqual(similarItems({ type: 'jeans', colour: 'navy' }, items), [jeans]);
+  assert.deepEqual(similarItems({ type: 'jeans', colour: null }, items), [], 'unknown colour');
+});
+
+test('different example pictures are not similar, an unknown one still can be', () => {
+  const coat = (example) => ({ type: 'coat', colour: 'black', example });
+  assert.equal(similarItems(coat('puffer'), [coat('long-coat')]).length, 0);
+  assert.equal(similarItems(coat('puffer'), [coat('puffer'), coat(undefined)]).length, 2);
+  assert.equal(similarItems(coat(undefined), [coat('puffer')]).length, 1);
+  assert.equal(similarItems(coat('puffer'), [{ ...coat('long-sleeve') }]).length, 1, 'left from another type');
+  const trousers = (example) => ({ ...coat(example), type: 'trousers' });
+  assert.equal(similarItems(trousers('trousers'), [trousers('dress-trousers')]).length, 1, 'too close to tell apart');
 });
 
 test('a described list becomes separate pieces, unclear ones first', () => {

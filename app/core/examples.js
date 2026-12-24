@@ -1,4 +1,3 @@
-import { similarItems } from './buying.js';
 import { cleanTags, text } from './tags.js';
 
 // The pictures in examples/, by type. The first one is used when none was picked.
@@ -46,6 +45,14 @@ export function exampleOf(item) {
 }
 
 export const isCutOut = (item) => Boolean(item.cut || exampleOf(item));
+
+// The two pictures of trousers are too close to tell pairs apart.
+const lookOf = (item) => (item.type === 'trousers' ? null : pickedExample(item));
+
+// Pieces that are nearly the same as this one. Different picked pictures mean different pieces.
+export const similarItems = (piece, items) => items.filter((item) => piece.colour
+  && item.type === piece.type && item.colour === piece.colour
+  && (!lookOf(piece) || !lookOf(item) || lookOf(item) === lookOf(piece)));
 
 const MOST = 100;
 const words = (value) => text(value, 60);

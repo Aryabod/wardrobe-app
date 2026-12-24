@@ -2,8 +2,7 @@ import { $, each, h, label, picture, problem, updatePicture } from '../ui.js';
 import { choice, openForm } from '../sheets.js';
 import { addDescribed, setAdding, typedItems } from '../store.js';
 import { readDescription } from '../stylist.js';
-import { similarItems } from '../core/buying.js';
-import { EXAMPLES, pickedExample } from '../core/examples.js';
+import { EXAMPLES, pickedExample, similarItems } from '../core/examples.js';
 import { COLOURS, itemName, typeName } from '../core/vocabulary.js';
 import { TYPE_GROUPS } from './items.js';
 

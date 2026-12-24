@@ -30,6 +30,9 @@ Reply with only this JSON object:
 const LOOKS = Object.entries(EXAMPLES).filter(([, names]) => names.length > 1)
   .map(([type, names]) => `- ${type}: ${list(names.filter(Boolean))}`).join('\n');
 
+const PICTURE = `picture, the one that looks most like the piece, or null for other types:
+${LOOKS}`;
+
 export const describePrompt = (text) => `${WEARER} describes clothes he owns, as one piece or a whole list. Turn every piece of clothing in it into an entry with tags. Use only the values listed.
 
 ${TAGS}
@@ -37,8 +40,7 @@ ${TAGS}
 - colour is null when the text does not say it. Never guess it. For a brand or model, use the colour only when it always has the same one.
 - Guess the other tags from the piece itself.
 ${IRONING}
-picture, the one that looks most like the piece, or null for other types:
-${LOOKS}
+${PICTURE}
 text: the words from the text for this piece, at most 6.
 count: how many of exactly this piece. "2 black t-shirts" is one entry with count 2. "2 belts: black, brown" is two entries.
 
@@ -122,6 +124,7 @@ Reply with only this JSON object:
 export const buyPrompt = ({ items, styleNotes }) => `The photo shows a piece of clothing in a shop. It is for ${WEARER}, who is deciding whether to buy it. Tag the main item and judge how well it works with his clothes. In the tags, use only the values listed.
 
 ${TAGS}
+${PICTURE}
 
 ${styleNotes ? `How he likes to dress: ${styleNotes}\n\n` : ''}Clothes he owns:
 ${items.map((item, i) => `${i + 1}. ${describeItem(item)}`).join('\n')}
@@ -130,4 +133,4 @@ goesWith: the numbers of clothes he owns that he could wear together with it in 
 why: one short sentence to him about how useful it is, or why it is not for him.
 
 Reply with only this JSON object:
-{${TAG_JSON}, "goesWith": [1, 2], "why": "..."}`;
+{${TAG_JSON}, "picture": null, "goesWith": [1, 2], "why": "..."}`;

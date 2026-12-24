@@ -2,6 +2,7 @@ import * as platform from './platform.js';
 import { state, savePhotoRow, fillSettings, inBatches, setAdding } from './store.js';
 import { localDate } from './core/dates.js';
 import { BACKUP_VERSION, readBackup } from './core/backup.js';
+import { itemName } from './core/vocabulary.js';
 
 const toDataUrl = (blob) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -46,7 +47,7 @@ export async function saveBackup(onProgress) {
 }
 
 // Adds what is not here yet, so loading the same file again continues where it stopped.
-// missing: how many were added without their photo, because the file does not have it.
+// missing: what was added without its photo, because the file does not have it.
 export async function loadBackup(file, onProgress) {
   const { settings, items, lookbook, photos } = readBackup(await file.text());
   checkReady();
@@ -55,7 +56,7 @@ export async function loadBackup(file, onProgress) {
     return list.filter((row) => !here.has(row.id)).map((row) => ({ ...row, collection }));
   });
   let done = 0;
-  let missing = 0;
+  const missing = [];
   let error;
   setAdding(true);
   try {
@@ -65,7 +66,7 @@ export async function loadBackup(file, onProgress) {
       const blob = toBlob(photos[photo]);
       await savePhotoRow(collection, id, blob, rest).catch((e) => { error = e; throw e; });
       done += 1;
-      if (photo && !blob) missing += 1;
+      if (photo && !blob) missing.push(collection === 'items' ? itemName(data) : 'lookbook photo');
       onProgress(done, rows.length);
     }, 3);
     return { added: done, failed, missing, error };

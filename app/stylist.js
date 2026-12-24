@@ -7,9 +7,9 @@ import { isHot, rankItems, suitsDay } from './core/scoring.js';
 import { shortlist, readOutfits, plainOutfit, currentOption, rejectOption, swapChoices, swapPiece } from './core/suggestions.js';
 import { withoutRejected, suitable } from './core/outfits.js';
 import { wardrobeGaps, runningLow } from './core/gaps.js';
-import { similarItems, verdict } from './core/buying.js';
+import { verdict } from './core/buying.js';
 import { cleanTags, text } from './core/tags.js';
-import { readPieces } from './core/examples.js';
+import { readPieces, similarItems } from './core/examples.js';
 import { cutOut } from './cutout.js';
 import { weatherPrompt, outfitPrompt, shoppingPrompt, buyPrompt, describePrompt, STYLE_NOTES_PROMPT } from './prompts.js';
 
@@ -92,6 +92,8 @@ export async function suggest() {
   } catch (e) {
     issue = e;
   }
+  // Saved with its reason, so the note about it fits this outfit.
+  if (issue) plain.issue = { code: issue.code ?? null, message: issue.message ?? null };
   await saveLook(lookKey(plan), (look) => ({ ...look, options: options.length ? options : [plain], suited: count }));
   return issue;
 }
@@ -201,7 +203,7 @@ export async function checkPiece(file) {
   );
   const tags = cleanTags(answer);
   if (!tags.type) throw new Error('No piece of clothing was recognised. Try another photo.');
-  const similar = similarItems(tags, items);
+  const similar = similarItems({ ...tags, example: answer.picture }, items);
   const goesWith = [...new Set([].concat(answer.goesWith ?? []).map(Number))].map((n) => items[n - 1]).filter(Boolean);
   return {
     tags,

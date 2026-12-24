@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fakePage } from './helpers.js';
 
 const docs = {};
 let offline = false;
@@ -98,7 +99,7 @@ test('a backup waits for the wardrobe, and keeps settings made here', async () =
   await assert.rejects(saveBackup(() => {}), /still loading/);
   docs['settings/main'] = { city: 'Oslo', styleNotes: '' };
   store.state.ready = true;
-  assert.deepEqual(await loadBackup(file, () => {}), { added: 1, failed: 0, missing: 0, error: undefined });
+  assert.deepEqual(await loadBackup(file, () => {}), { added: 1, failed: 0, missing: [], error: undefined });
   store.state.ready = false;
   const { city, styleNotes, styles } = docs['settings/main'];
   assert.deepEqual([city, styleNotes, styles], ['Oslo', 'plain', ['smart']]);
@@ -130,9 +131,9 @@ test('a backup brings photos back as they were', async () => {
   const { upload: works } = apis.assets;
   const full = Object.assign(new Error('full'), { code: 'quota_or_state' });
   apis.assets.upload = async () => { throw full; };
-  assert.deepEqual(await loadBackup(file, () => {}), { added: 1, failed: 2, missing: 1, error: full }, 'says why it failed');
+  assert.deepEqual(await loadBackup(file, () => {}), { added: 1, failed: 2, missing: ['jeans'], error: full }, 'says why it failed');
   apis.assets.upload = works;
-  assert.deepEqual(await loadBackup(file, () => {}), { added: 3, failed: 0, missing: 1, error: undefined });
+  assert.deepEqual(await loadBackup(file, () => {}), { added: 3, failed: 0, missing: ['jeans'], error: undefined });
   store.state.ready = false;
   assert.deepEqual([docs['items/p1'].photo, docs['items/p2'].photo, docs['lookbook/p3'].photo], [null, 'back', 'back']);
   assert.equal(docs['items/p2'].wears, 3);
@@ -142,12 +143,7 @@ test('a backup brings photos back as they were', async () => {
 });
 
 test('loading a backup shows why it failed and which photos are missing', async () => {
-  const made = [];
-  const element = () => {
-    const el = { dataset: {}, style: { setProperty() {} }, classList: { toggle() {} }, append() {}, replaceChildren() {}, setAttribute() {} };
-    made.push(el);
-    return el;
-  };
+  const { made, element } = fakePage();
   const { document } = globalThis;
   const { upload } = apis.assets;
   globalThis.document = { createElement: element, createElementNS: element, getElementById: element };
@@ -155,15 +151,15 @@ test('loading a backup shows why it failed and which photos are missing', async 
   setupSettings();
   const input = made.find((el) => el.id === 'load-backup');
   const status = made.find((el) => el.role === 'status');
-  const jeans = (id, photo) => ({ id, type: 'jeans', photo });
+  const jeans = (id, photo) => ({ id, type: 'jeans', colour: 'navy', photo });
   input.files = [new Blob([JSON.stringify({
-    app: 'wardrobe', version: 1, items: [jeans('s1', 'here'), jeans('s2', 'lost')], photos: { here: 'data:image/jpeg;base64,AA==' },
+    app: 'wardrobe', version: 1, items: [jeans('s1', 'here'), jeans('s2', 'lost')], lookbook: [{ id: 's3', photo: 'lost' }], photos: { here: 'data:image/jpeg;base64,AA==' },
   })])];
   apis.assets.upload = async () => { throw Object.assign(new Error('full'), { code: 'quota_or_state' }); };
   Object.assign(store.state, { ready: true, items: [], lookbook: [] });
   input.onchange();
   await new Promise((resolve) => { setTimeout(resolve, 20); });
-  assert.match(status.textContent, /^1 added, 1 failed\. Photo storage is full\..*Photos missing in this file: 1\.$/);
+  assert.match(status.textContent, /^2 added, 1 failed\. Photo storage is full\..*Photos missing in this file: navy jeans, lookbook photo\.$/);
   store.state.ready = false;
   apis.assets.upload = upload;
   globalThis.document = document;

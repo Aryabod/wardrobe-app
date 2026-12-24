@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { localDate, nextSaturday } from '../app/core/dates.js';
-import { item } from './helpers.js';
+import { fakePage, item } from './helpers.js';
 
 const docs = {};
 const ref = (path) => ({
@@ -266,18 +266,17 @@ test('a piece in a shop is compared with what is owned', async () => {
   assert.deepEqual([twin.similar, twin.goesWith, twin.title, twin.why], [[navy], [white], 'Think twice', 'Useful.']);
   answer = { type: 'coat', colour: 'black', goesWith: 'none' };
   assert.equal((await stylist.checkPiece(new Blob(['x']))).title, 'Hard to combine');
+  state.items = [item('coat', { example: 'long-coat' })];
+  answer = { type: 'coat', colour: 'black', picture: 'puffer' };
+  assert.equal((await stylist.checkPiece(new Blob(['x']))).similar.length, 0, 'a puffer is not a long coat');
+  assert.match(prompts.at(-1), /- coat: long-coat, puffer/);
   answer = { type: 'car' };
   await assert.rejects(stylist.checkPiece(new Blob(['x'])), /No piece/);
 });
 
 test('the page finds outfits by itself, starts over after all were rejected, and never asks forever', async () => {
   let looks = 0;
-  const made = [];
-  const element = () => {
-    const el = { dataset: {}, style: { setProperty() {} }, classList: { toggle() {} }, append() {}, replaceChildren() {}, setAttribute() {} };
-    made.push(el);
-    return el;
-  };
+  const { made, element } = fakePage();
   const note = () => made.splice(0).find((el) => el.textContent?.startsWith('Picked without'))?.textContent;
   globalThis.location = { hash: '' };
   globalThis.document = {
@@ -306,7 +305,16 @@ test('the page finds outfits by itself, starts over after all were rejected, and
   await settle();
   assert.ok(option());
   assert.equal(note(), 'Picked without styling advice. busy');
-  // Another outfit, with advice, while the last question still failed.
+  // Another outfit fails for another reason, which says nothing about this one.
+  answer = new Error('offline');
+  await stylist.choose({ occasion: 'office' });
+  await settle();
+  assert.equal(note(), 'Picked without styling advice. offline');
+  await stylist.choose({ occasion: 'daily' });
+  await settle();
+  today.renderToday();
+  assert.equal(note(), 'Picked without styling advice. busy');
+  // An outfit with advice has no note, also while the last question failed.
   const { looks: saved } = stylist.todayPlan();
   await stylist.choose({ looks: Object.fromEntries(Object.entries(saved).map(([key, look]) => [
     key, { ...look, options: look.options.map(({ plain, ...advised }) => advised) },

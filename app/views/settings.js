@@ -189,7 +189,7 @@ function backup() {
         const { added, failed, missing, error } = await loadBackup(picked, (i, n) => { status.textContent = `Adding ${i} of ${n}. Keep this page open.`; });
         status.textContent = [
           failed ? `${added} added, ${failed} failed. ${problem(error)} Loading the same file again adds only the rest.` : `Backup loaded, ${added} added.`,
-          missing && `Photos missing in this file: ${missing}.`,
+          missing.length && `Photos missing in this file: ${missing.join(', ')}.`,
         ].filter(Boolean).join(' ');
       });
     },
