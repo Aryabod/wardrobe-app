@@ -23,7 +23,7 @@ let answer;
 const deleted = [];
 const apis = {
   db: { doc: ref, collection: (path) => ({ doc: (id = 'new') => ref(`${path}/${id}`) }) },
-  sample: { json: async () => { if (answer instanceof Error) throw answer; return answer; } },
+  sample: { json: async (prompt, { cache }) => { assert.equal(cache, false, 'trying again asks again'); if (answer instanceof Error) throw answer; return answer; } },
   assets: { upload: async () => ({ id: 'photo1' }), delete: async (id) => { deleted.push(id); } },
 };
 globalThis.claude = { use: async (name) => apis[name] ?? null };
@@ -106,6 +106,36 @@ test('a backup waits for the wardrobe, and keeps settings made here', async () =
   assert.equal(store.state.adding, false);
 });
 
+test('a backup brings photos back as they were', async () => {
+  const { loadBackup, saveBackup } = await import('../app/backup.js');
+  const bytes = [255, 216, 0, 1, 254];
+  const uploaded = [];
+  let file;
+  const { upload } = apis.assets;
+  const { fetch } = globalThis;
+  apis.assets.upload = async (blob) => { uploaded.push([...new Uint8Array(await blob.arrayBuffer())]); return { id: 'back' }; };
+  apis.downloads = { save: async ({ data }) => { file = data; } };
+  globalThis.fetch = async (url) => (url === '/_blob/gone' ? new Response('', { status: 404 }) : new Response(new Uint8Array(bytes)));
+  globalThis.FileReader = class {
+    async readAsDataURL(blob) {
+      this.result = `data:${blob.type};base64,${Buffer.from(await blob.arrayBuffer()).toString('base64')}`;
+      this.onload();
+    }
+  };
+  Object.assign(store.state, {
+    ready: true, items: [{ id: 'p1', type: 'jeans', wears: 2, photo: 'gone' }, { id: 'p2', type: 'jeans', wears: 3, photo: 'a' }], lookbook: [{ id: 'p3', photo: 'b' }],
+  });
+  assert.equal(await saveBackup(() => {}), 1);
+  Object.assign(store.state, { items: [], lookbook: [] });
+  assert.deepEqual(await loadBackup(file, () => {}), { added: 3, failed: 0 });
+  store.state.ready = false;
+  assert.deepEqual([docs['items/p1'].photo, docs['items/p2'].photo, docs['lookbook/p3'].photo], [null, 'back', 'back']);
+  assert.equal(docs['items/p2'].wears, 3);
+  assert.deepEqual(uploaded, [bytes, bytes]);
+  apis.assets.upload = upload;
+  globalThis.fetch = fetch;
+});
+
 test('a list says what was not done, and stops when the rest would fail too', async () => {
   const { each } = await import('../app/ui.js');
   const go = (bad) => each(['a', 'b', 'c'], () => {}, async (x) => { if (x === 'b') throw bad; return x === 'a' ? 'no tags' : null; });
@@ -137,6 +167,12 @@ test('deleting an item deletes its photo', async () => {
   await store.removeItem({ id: 'new', photo: 'photo1' });
   assert.equal(docs['items/new'], undefined);
   assert.deepEqual(deleted, ['photo1']);
+  docs['items/new'] = {};
+  const { delete: remove } = apis.assets;
+  apis.assets.delete = async () => { throw new Error('offline'); };
+  await store.removeItem({ id: 'new', photo: 'photo1' });
+  assert.equal(docs['items/new'], undefined);
+  apis.assets.delete = remove;
 });
 
 test('a refused question is asked again after a wait, other errors are not', async () => {

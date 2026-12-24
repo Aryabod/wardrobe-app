@@ -45,6 +45,7 @@ export const WARMTH = ['light', 'medium', 'warm'];
 // Shown instead of the type where that alone is not clear.
 const TYPE_NAMES = { shirt: 'button-up', top: 'long sleeve' };
 export const typeName = (type) => TYPE_NAMES[type] ?? type;
+export const itemName = (item) => [item.colour, item.type ? typeName(item.type) : 'item'].filter(Boolean).join(' ');
 
 // Ordered, so the distance between two entries is meaningful.
 export const FORMALITY = ['very-casual', 'casual', 'smart-casual', 'business-casual', 'formal', 'very-formal'];

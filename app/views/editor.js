@@ -2,9 +2,9 @@ import { $, h, label, picture, updatePicture, run, twoTap } from '../ui.js';
 import { bar, choice, fill, readWears, showWears, wearChoice } from '../sheets.js';
 import { exampleOf } from '../core/examples.js';
 import { state, addOwnPhoto, changeItem, cutItem, removeItem, uncutItem, washItems, wearItem } from '../store.js';
-import { WARMTH, FORMALITY, SEASONS, COLOURS, typeName } from '../core/vocabulary.js';
+import { WARMTH, FORMALITY, SEASONS, COLOURS, itemName, typeName } from '../core/vocabulary.js';
 import { wearLimit } from '../core/laundry.js';
-import { itemName, TYPE_GROUPS, wearText } from './items.js';
+import { TYPE_GROUPS, wearText } from './items.js';
 
 let openId = null;
 const find = () => state.items.find((item) => item.id === openId);

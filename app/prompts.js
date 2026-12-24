@@ -16,12 +16,13 @@ colour, the main one, one of: ${list(Object.keys(COLOURS))}
 warmth, one of: ${list(WARMTH)}
 formality, one of: ${list(FORMALITY)}
 seasons, a list of all that fit: ${list(SEASONS)}`;
+const IRONING = 'needsIroning, true or false: guess the material. Woven cotton, linen, dress trousers and similar need ironing; knits, denim, fleece, synthetics, shoes and accessories do not.';
 const TAG_JSON = '"type": "...", "colour": "...", "warmth": "...", "formality": "...", "seasons": ["..."]';
 
 export const TAG_PROMPT = `Look at the main menswear item in this photo and tag it. Use only the values listed.
 
 ${TAGS}
-needsIroning, true or false: guess the material. Woven cotton, linen, dress trousers and similar need ironing; knits, denim, fleece, synthetics, shoes and accessories do not.
+${IRONING}
 
 Reply with only this JSON object:
 {${TAG_JSON}, "needsIroning": false}`;
@@ -35,7 +36,7 @@ ${TAGS}
 - A long sleeve or long-sleeved tee is a top. A quarter zip is a sweater. Gloves are an accessory.
 - colour is null when the text does not say it. Never guess it. For a brand or model, use the colour only when it always has the same one.
 - Guess the other tags from the piece itself.
-needsIroning, true or false: guess the material. Woven cotton, linen, dress trousers and similar need ironing; knits, denim, fleece, synthetics, shoes and accessories do not.
+${IRONING}
 picture, the one that looks most like the piece, or null for other types:
 ${LOOKS}
 text: the words from the text for this piece, at most 6.
@@ -76,7 +77,6 @@ Rules:
 - At most one item per body part. Accessories only when they add something.
 - Colours: tones of one colour, or neutrals with one accent. At most 3 colours besides neutrals.
 - Every piece suits the occasion and is about as formal as the others. Joggers go with sneakers, never with a shirt, blazer or leather shoes.
-- For sport, only clothes to move in: t-shirt, sweatshirt, hoodie, joggers, shorts, sneakers, and a jacket on the way. No knitwear, shirts, jeans, boots or belt.
 - A belt matches the colour of leather shoes.
 - Balance loose with fitted, and mix textures. Layers should still look good when the outer one comes off.
 - Use different tops and bottoms across the outfits where possible. Best outfit first.

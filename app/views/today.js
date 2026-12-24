@@ -3,11 +3,11 @@ import { bar, choice, fill } from '../sheets.js';
 import { icon } from '../icons.js';
 import { state, cleanItems, laundryItems, typedItems } from '../store.js';
 import { choicesFor, choose, hasNewClothes, lookUpWeather, lowNow, optionFor, reject, saveWears, savedWeather, suggest, swap, todayPlan, undoWear, unsavedWears, wearOutfit, weatherNow, wornFor } from '../stylist.js';
-import { TYPES } from '../core/vocabulary.js';
+import { TYPES, itemName } from '../core/vocabulary.js';
 import { isCutOut } from '../core/examples.js';
 import { inOrder, layOut } from '../core/outfits.js';
 import { localDate } from '../core/dates.js';
-import { itemName, PHOTO_TIP, pickClothes, tileContent, updateTile } from './items.js';
+import { PHOTO_TIP, pickClothes, tileContent, updateTile } from './items.js';
 import { openEditor } from './editor.js';
 
 export const compact = () => location.hash === '#widget';
@@ -45,7 +45,16 @@ const findWeather = () => {
     tried.delete(key);
   }, (text) => { weatherProblem = text; });
 };
-const findOutfit = () => work('outfit', suggest, (text) => { outfitProblem = text; });
+const outfitKey = (plan = todayPlan()) => JSON.stringify([plan.date, plan.occasion, plan.style, plan.looks, weatherNow(), cleanItems().map((item) => item.id)]);
+const findOutfit = () => {
+  const key = outfitKey();
+  return work('outfit', async () => {
+    const issue = await suggest();
+    // "Not this" can come back to the same choices later. Without an outfit, asking again would not help.
+    if (optionFor(todayPlan())) tried.delete(key);
+    return issue;
+  }, (text) => { outfitProblem = text; });
+};
 
 // Fills in what today still misses: first the weather, then an outfit for it.
 export function prepare() {
@@ -55,8 +64,7 @@ export function prepare() {
   if (!typedItems().length || state.adding) return;
   const plan = todayPlan();
   if (wornFor(plan) || (optionFor(plan) && !hasNewClothes(plan))) return;
-  const key = JSON.stringify([plan.date, plan.occasion, plan.style, plan.looks, weatherNow(), cleanItems().map((item) => item.id)]);
-  if (once(key)) findOutfit();
+  if (once(outfitKey(plan))) findOutfit();
 }
 
 function weatherView() {

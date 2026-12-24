@@ -1,5 +1,5 @@
 import { TYPES, SEASONS } from './vocabulary.js';
-import { COLD_EXPOSED } from './scoring.js';
+import { COLD_EXPOSED, suitsOccasion } from './scoring.js';
 
 const KINDS = {
   top: { slots: ['base', 'layered', 'hoodie'], want: 3 },
@@ -16,7 +16,7 @@ const suits = (item, season) => !item.seasons?.length || item.seasons.includes(s
 export function runningLow(clean, dirty, occasions, season) {
   return ['top', 'bottom'].flatMap((kind) => {
     const count = (items, allowed) => items.filter((item) => suits(item, season)
-      && KINDS[kind].slots.includes(TYPES[item.type].slot) && allowed.includes(item.formality)).length;
+      && KINDS[kind].slots.includes(TYPES[item.type].slot) && suitsOccasion(item, allowed)).length;
     return Object.entries(occasions)
       .filter(([, allowed]) => count(dirty, allowed))
       .map(([occasion, allowed]) => ({ kind, occasion, left: count(clean, allowed) }))

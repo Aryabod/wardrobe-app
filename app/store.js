@@ -109,7 +109,7 @@ let waits = TAG_WAITS;
 async function tag(id, blob) {
   let answer;
   try {
-    answer = await platform.askJson(TAG_PROMPT, { images: blob, modelTier: 'default' }, waits);
+    answer = await platform.askJson(TAG_PROMPT, { images: blob, modelTier: 'default', cache: false }, waits);
     waits = TAG_WAITS;
   } catch (e) {
     if (e?.code === 'rate_limited') waits = [];
@@ -170,9 +170,12 @@ export async function cutItem({ id, photo }) {
   }
   return Boolean(cut);
 }
+// The item itself is saved by then, so a photo that stays behind is not worth an error.
+const discard = (photo) => platform.deletePhoto(photo).catch(() => {});
+
 export async function uncutItem({ id, cut }) {
   await changeItem(id, (item) => ({ ...item, cut: false }));
-  if (cut) await platform.deletePhoto(cut);
+  if (cut) await discard(cut);
 }
 
 export async function addLook(file) {
@@ -194,7 +197,7 @@ export async function savePhotoRow(collection, id, blob, data) {
 
 async function removeRow(path, ...photos) {
   await (await platform.doc(path)).delete();
-  await Promise.all(photos.filter(Boolean).map(platform.deletePhoto));
+  await Promise.all(photos.filter(Boolean).map(discard));
 }
 export const removeItem = ({ id, photo, cut }) => removeRow(itemPath(id), photo, cut);
 export const removeLook = ({ id, photo }) => removeRow(`lookbook/${id}`, photo);

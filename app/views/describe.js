@@ -1,10 +1,11 @@
 import { $, each, h, label, picture, problem, updatePicture } from '../ui.js';
 import { choice, openForm } from '../sheets.js';
-import { addDescribed, setAdding } from '../store.js';
+import { addDescribed, setAdding, typedItems } from '../store.js';
 import { readDescription } from '../stylist.js';
+import { similarItems } from '../core/buying.js';
 import { EXAMPLES } from '../core/examples.js';
-import { COLOURS, typeName } from '../core/vocabulary.js';
-import { itemName, TYPE_GROUPS } from './items.js';
+import { COLOURS, itemName, typeName } from '../core/vocabulary.js';
+import { TYPE_GROUPS } from './items.js';
 
 const LONGEST = 3000;
 // Kept until the clothes are added, so closing the sheet by accident loses nothing.
@@ -54,7 +55,7 @@ function pieceCard(piece, onremove) {
     updatePicture(head, piece);
   };
   const pick = (key, props) => {
-    const el = choice({ ...props, onchange: () => { piece[key] = el.value; piece.owned = false; if (key === 'type') showLooks(); update(); } });
+    const el = choice({ ...props, onchange: () => { piece[key] = el.value; piece.owned = similarItems(piece, typedItems()).length > 0; if (key === 'type') showLooks(); update(); } });
     el.value = piece[key];
     return el;
   };

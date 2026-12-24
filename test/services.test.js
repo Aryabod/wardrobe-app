@@ -48,6 +48,9 @@ test('one calendar event follows the ironing list', async () => {
   await reminder.syncReminder();
   assert.equal(events.length, 2);
   assert.match(events[1].description, /blue button-up/);
+  const before = reminder.wantedText();
+  state.items = [shirt, { ...shirt, id: 'b', colour: 'olive' }];
+  assert.notEqual(reminder.wantedText(), before);
 
   state.items = [];
   assert.equal(reminder.reminderIsCurrent(), false);
@@ -138,6 +141,45 @@ test('when some wears cannot be saved, the outfit is kept, can be saved again an
   await stylist.undoWear(stylist.wornFor(stylist.todayPlan()));
   load();
   assert.deepEqual(state.items.map((i) => i.wears), [0, 0, 0]);
+});
+
+test('undo keeps the wear of a piece that another outfit of today also has', async () => {
+  const [shirt, polo, jeans] = ['shirt', 'polo', 'jeans'].map((type) => item(type));
+  state.items = [shirt, polo, jeans];
+  for (const { id, ...data } of state.items) docs[`items/${id}`] = data;
+  const load = () => { state.items = state.items.map(({ id }) => ({ ...docs[`items/${id}`], id })); };
+  const wears = () => state.items.map((i) => i.wears ?? 0);
+  const [first, second] = Object.keys(state.settings.occasions);
+  const undo = async (occasion) => {
+    await stylist.choose({ occasion });
+    await stylist.undoWear(stylist.wornFor(stylist.todayPlan()));
+    load();
+  };
+  for (const order of [[first, second], [second, first]]) {
+    for (const [occasion, top] of [[first, shirt], [second, polo]]) {
+      await stylist.choose({ occasion });
+      await stylist.wearOutfit({ ids: [top.id, jeans.id], title: '' });
+      load();
+    }
+    assert.deepEqual(wears(), [1, 1, 1]);
+    await undo(order[0]);
+    assert.equal(wears()[2], 1);
+    await undo(order[1]);
+    assert.deepEqual(wears(), [0, 0, 0]);
+  }
+  await stylist.choose({ occasion: first });
+});
+
+test('"Not this" keeps finding outfits in a big wardrobe', async () => {
+  const smart = { formality: 'smart-casual' };
+  state.items = [...Array.from({ length: 14 }, () => item('t-shirt', smart)), item('jeans', smart), item('sneakers', smart)];
+  answer = new Error('busy');
+  for (let i = 0; i < 20; i++) {
+    if (!stylist.optionFor(stylist.todayPlan())) await stylist.suggest();
+    const option = stylist.optionFor(stylist.todayPlan());
+    assert.ok(option, `after ${i} times`);
+    await stylist.reject(option);
+  }
 });
 
 test('shopping ideas stay within the budget', async () => {

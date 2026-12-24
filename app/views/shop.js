@@ -2,7 +2,8 @@ import { $, h, euro, label, renderList, run, segments } from '../ui.js';
 import { icon } from '../icons.js';
 import { state, typedItems } from '../store.js';
 import { checkPiece, findIdeas, gapsNow } from '../stylist.js';
-import { itemName, itemTile } from './items.js';
+import { itemName } from '../core/vocabulary.js';
+import { itemTile } from './items.js';
 
 const TITLES = { top: 'Tops', bottom: 'Trousers', shoes: 'Shoes', 'outer layer': 'Jacket or coat' };
 

@@ -1,9 +1,9 @@
 import { $, h, label, segments, picture, updatePicture, renderList, run, say, problem, twoTap } from '../ui.js';
-import { icon } from '../icons.js';
 import { state, laundryItems, rewearItems, washItems, wornItems } from '../store.js';
-import { toIron, reminderIsCurrent, syncReminder } from '../reminder.js';
+import { toIron, reminderIsCurrent, syncReminder, wantedText } from '../reminder.js';
 import { localDate, nextSaturday } from '../core/dates.js';
-import { itemName, tileContent, updateTile } from './items.js';
+import { itemName } from '../core/vocabulary.js';
+import { empty, tileContent, updateTile } from './items.js';
 
 let part = 'laundry';
 
@@ -24,7 +24,7 @@ let syncing = false;
 let syncProblem = '';
 let attempted = '';
 
-const listKey = () => [localDate(), ...toIron().map((item) => item.id).sort()].join();
+const listKey = () => `${localDate()} ${wantedText()}`;
 
 async function sync() {
   syncing = true;
@@ -88,8 +88,6 @@ export function renderCare() {
   );
   $('no-ironing').hidden = !state.ready || iron.length > 0;
 }
-
-const empty = (id, name, title, text) => h('div', { id, className: 'empty' }, icon(name), h('h2', { textContent: title }), h('p', { textContent: text }));
 
 export function setupCare() {
   // A button that does the same with every selected item.

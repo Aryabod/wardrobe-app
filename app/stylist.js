@@ -76,8 +76,8 @@ export async function suggest() {
   const levels = state.settings.occasions[plan.occasion];
   const { rejected } = lookFor(plan);
   const count = suited(plan);
-  const ranked = shortlist(ranking(plan));
-  const items = suitable(withoutRejected(ranked, rejected), levels);
+  // Rejected clothes go first, or they could fill the whole shortlist.
+  const items = suitable(shortlist(withoutRejected(ranking(plan), rejected)), levels);
   const plain = plainOutfit(items, weather);
   if (!plain) return null;
 
@@ -114,8 +114,16 @@ export function choicesFor(option, piece) {
 }
 export const swap = (option, piece, next, text) => saveLook(lookKey(todayPlan()), (look) => swapPiece(look, option, piece, next, text));
 
+// Other outfits worn today. They can share pieces with this one.
+const alsoWorn = (plan) => Object.entries(plan.worn ?? {}).filter(([key]) => key !== wornKey(plan)).map(([, outfit]) => outfit);
+
 export async function wearOutfit(option) {
-  const before = Object.fromEntries(inOutfit(option).map(({ id, wears = 0, totalWears = 0, lastWorn = null }) => [id, { wears, totalWears, lastWorn }]));
+  const others = alsoWorn(todayPlan());
+  const before = Object.fromEntries(inOutfit(option).map(({ id, wears = 0, totalWears = 0, lastWorn = null }) => {
+    // Already counted today, so what it was before that is what Undo needs.
+    const counted = wears > 0 && lastWorn === localDate() && others.find((other) => other.before?.[id]);
+    return [id, counted ? counted.before[id] : { wears, totalWears, lastWorn }];
+  }));
   const key = wornKey(todayPlan());
   // Saved before the wears, so Undo also works when some of those fail.
   await changeToday((plan) => ({ ...plan, worn: { ...plan.worn, [key]: { ...option, before } } }));
@@ -131,7 +139,10 @@ export const unsavedWears = (option) => inOutfit(option).filter((item) => item.l
 
 export async function undoWear({ ids, before }) {
   const key = wornKey(todayPlan());
-  const here = ids.filter((id) => before[id] && state.items.some((item) => item.id === id));
+  const shared = alsoWorn(todayPlan()).flatMap((other) => other.ids);
+  // A shared piece keeps its wear, unless it was worn earlier today anyway.
+  const here = ids.filter((id) => before[id] && state.items.some((item) => item.id === id)
+    && (!shared.includes(id) || before[id].lastWorn === localDate()));
   const failed = await inBatches(here, (id) => changeItem(id, (item) => unwear(item, before[id], localDate())));
   if (failed) throw new Error('Some items could not be saved. Tap again.');
   await changeToday((plan) => {
@@ -144,7 +155,7 @@ export async function describeLookbook() {
   const newest = [...state.lookbook].sort((a, b) => b.addedAt.localeCompare(a.addedAt)).filter((look) => look.photo);
   if (!newest.length) return changeSetting('styleNotes', () => '');
   const images = await Promise.all(newest.slice(0, LOOKBOOK_PHOTOS).map((look) => platform.readPhoto(look.photo)));
-  const notes = await platform.ask(STYLE_NOTES_PROMPT, { images });
+  const notes = await platform.ask(STYLE_NOTES_PROMPT, { images, cache: false });
   return changeSetting('styleNotes', () => notes.trim().slice(0, 2000));
 }
 

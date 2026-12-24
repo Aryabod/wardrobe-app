@@ -1,6 +1,6 @@
 // Adapted from Wardrowbe's body-slot rules (MIT, see NOTICE).
 import { TYPES } from './vocabulary.js';
-import { isCold, isHot, isRainy, formalityScore } from './scoring.js';
+import { isCold, isHot, isRainy, suitsOccasion } from './scoring.js';
 
 const REGIONS = ['upper', 'lower', 'feet'];
 const COVERS = {
@@ -70,7 +70,7 @@ export function withoutRejected(items, rejectedIds) {
 // Leaves out what is far too casual or too formal, unless nothing else covers that part of the body.
 // Outer layers stay: being warm matters more.
 export const suitable = (items, allowed) => withoutRejected(items, items
-  .filter((item) => formalityScore(item, allowed) < 0.5 && slotOf(item) !== 'outer')
+  .filter((item) => !suitsOccasion(item, allowed) && slotOf(item) !== 'outer')
   .map((item) => item.id));
 
 const ORDER = ['base', 'layered', 'hoodie', 'bottom', 'suit', 'mid', 'outer', 'footwear'];

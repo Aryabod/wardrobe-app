@@ -1,5 +1,5 @@
 import { similarItems } from './buying.js';
-import { cleanTags } from './tags.js';
+import { cleanTags, text } from './tags.js';
 
 // The pictures in examples/, by type. The first one is used when none was picked.
 // Types that are not here have no picture.
@@ -45,7 +45,7 @@ export function exampleOf({ type, photo, example }) {
 export const isCutOut = (item) => Boolean(item.cut || exampleOf(item));
 
 const MOST = 100;
-const words = (value) => (typeof value === 'string' ? value.trim().slice(0, 60) : '');
+const words = (value) => text(value, 60);
 
 // Turns the answer about a described list into pieces to check, those that need a look first.
 export function readPieces(answer, items) {

@@ -4,7 +4,7 @@ import { state, addItem, addLook, cutItem, removeLook, tagItem, changeSetting, s
 import { describeLookbook } from '../stylist.js';
 import { bar, fill } from '../sheets.js';
 import { exampleOf } from '../core/examples.js';
-import { TYPES, typeName } from '../core/vocabulary.js';
+import { TYPES, itemName } from '../core/vocabulary.js';
 import { inLaundry, wearLimit } from '../core/laundry.js';
 import { openEditor } from './editor.js';
 import { describeClothes } from './describe.js';
@@ -32,8 +32,6 @@ export function wearText(item) {
   if (inLaundry(item, state.settings.limits)) return 'In laundry';
   return `${item.wears ?? 0} of ${limit} wears`;
 }
-
-export const itemName = (item) => [item.colour, item.type ? typeName(item.type) : 'item'].filter(Boolean).join(' ');
 
 export const tileContent = (item) => [picture(item), h('b'), h('small')];
 
@@ -79,7 +77,7 @@ let part = 'clothes';
 let filter = null;
 let busy = false;
 
-const empty = (name, title, text) => h('div', { className: 'empty' }, icon(name), h('h2', { textContent: title }), h('p', { textContent: text }));
+export const empty = (id, name, title, text) => h('div', { id, className: 'empty' }, icon(name), h('h2', { textContent: title }), h('p', { textContent: text }));
 
 export function renderItems() {
   const clothes = part === 'clothes';
@@ -198,13 +196,13 @@ export function setupItems() {
       tag,
       cut,
       h('div', { id: 'item-groups' }),
-      Object.assign(empty('items', 'Your wardrobe is empty', `Tap + and pick photos, one item in each, or describe your clothes. ${PHOTO_TIP}`), { id: 'no-items' })),
+      empty('no-items', 'items', 'Your wardrobe is empty', `Tap + and pick photos, one item in each, or describe your clothes. ${PHOTO_TIP}`)),
     h('div', { id: 'lookbook' },
       h('div', { id: 'style-card', className: 'card' },
         h('div', { className: 'head' }, h('h2', { textContent: 'Your style' }), describe),
         h('p', { id: 'style-notes' })),
       h('div', { id: 'looks', className: 'grid' }),
-      Object.assign(empty('today', 'Show how you dress', 'Tap + and add a few photos of outfits you like wearing. Suggestions will follow your style.'), { id: 'no-looks' })),
+      empty('no-looks', 'today', 'Show how you dress', 'Tap + and add a few photos of outfits you like wearing. Suggestions will follow your style.')),
   );
   $('add').append(icon('plus'));
   $('add').onclick = () => (part === 'clothes' ? pickClothes() : $('add-photos').click());

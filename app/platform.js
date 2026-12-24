@@ -68,7 +68,7 @@ export async function searchJson(prompt) {
   if (!(await sample.limits()).webSearch) {
     throw Object.assign(new Error('Web search is not available here'), { code: 'unavailable' });
   }
-  return sample.json(prompt, { webSearch: true });
+  return sample.json(prompt, { webSearch: true, cache: false });
 }
 
 export async function calendar(tool, input) {

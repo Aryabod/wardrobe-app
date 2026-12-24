@@ -2,7 +2,7 @@ import { calendar } from './platform.js';
 import { state, changeDaily, typedItems } from './store.js';
 import { localDate, nextSaturday } from './core/dates.js';
 import { ironingList } from './core/ironing.js';
-import { typeName } from './core/vocabulary.js';
+import { itemName } from './core/vocabulary.js';
 
 const TITLE = 'Ironing';
 // Lets the app find its own event again, for example from another device.
@@ -10,14 +10,14 @@ const MARK = 'Kept up to date by the Wardrobe app.';
 
 export const toIron = () => ironingList(typedItems(), localDate(), state.settings.limits);
 
-export const itemLine = (item) => [item.colour, typeName(item.type)].filter(Boolean).join(' ');
-
 // What the calendar should say now.
 function wanted() {
-  const names = toIron().map(itemLine).sort();
+  const names = toIron().map(itemName).sort();
   const date = nextSaturday(localDate());
   return { date, names, signature: `${date}: ${names.join(', ')}` };
 }
+
+export const wantedText = () => wanted().signature;
 
 // The saved reminder when it still matches the list.
 export const reminderIsCurrent = () => {

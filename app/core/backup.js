@@ -1,5 +1,5 @@
 import { TYPES, FORMALITY } from './vocabulary.js';
-import { cleanTags } from './tags.js';
+import { cleanTags, text } from './tags.js';
 import { exampleOf } from './examples.js';
 
 export const BACKUP_VERSION = 1;
@@ -7,7 +7,6 @@ export const BACKUP_VERSION = 1;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[\w-]{1,100}$/;
 const count = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
-const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const isLimit = (value) => value === null || count(value) > 0;
 const list = (value) => (Array.isArray(value) ? value : []);
 

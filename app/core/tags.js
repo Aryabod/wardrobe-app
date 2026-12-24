@@ -1,5 +1,7 @@
 import { TYPES, WARMTH, FORMALITY, SEASONS, COLOURS, COLOUR_ALIASES } from './vocabulary.js';
 
+// Text from outside the app, shortened. Anything else becomes empty.
+export const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const slug = (value) => String(value ?? '').trim().toLowerCase().replace(/[\s_]+/g, '-');
 
 function cleanColour(value) {

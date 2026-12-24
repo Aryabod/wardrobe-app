@@ -1,4 +1,5 @@
 import { TYPES } from './vocabulary.js';
+import { text } from './tags.js';
 import { completeOutfit, fitsInstead, mainPieces, withoutRejected } from './outfits.js';
 
 const PER_SLOT = 12;
@@ -13,7 +14,6 @@ export function shortlist(ranked) {
   });
 }
 
-const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const sameItems = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
 
 // Turns an answer with 1-based item numbers into wearable outfits.

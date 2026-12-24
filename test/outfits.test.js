@@ -138,4 +138,6 @@ test('washing is suggested only when it helps', () => {
   assert.deepEqual(runningLow([shirt, trousers], [], office, 'winter'), [], 'nothing to wash');
   assert.deepEqual(runningLow([shirt, trousers, second], [item('trousers', smart)], office, 'winter'), [], 'enough left');
   assert.deepEqual(runningLow([], [trousers], { gym: ['very-casual'] }, 'winter'), [], 'not for this occasion');
+  const casual = [item('t-shirt'), item('t-shirt')];
+  assert.deepEqual(runningLow(casual, [shirt], office, 'winter'), [], 'what an outfit may use counts as clean');
 });

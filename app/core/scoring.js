@@ -48,6 +48,9 @@ export function formalityScore(item, allowed) {
   return [1, 0.5][distance] ?? 0.15;
 }
 
+// One level off is still fine to wear.
+export const suitsOccasion = (item, allowed) => formalityScore(item, allowed) >= 0.5;
+
 export function seasonScore(item, today, weather) {
   const { seasons = [] } = item;
   const now = season(today);
@@ -74,7 +77,7 @@ export function scoreItem(item, { weather, allowed, today }) {
 }
 
 // Whether an item suits the occasion and today's weather well enough to wear.
-export const suitsDay = (item, { weather, allowed }) => formalityScore(item, allowed) >= 0.5 && weatherScore(item, weather) >= 0.5;
+export const suitsDay = (item, { weather, allowed }) => suitsOccasion(item, allowed) && weatherScore(item, weather) >= 0.5;
 
 // Best first; ties go to the item not worn for longest.
 export function rankItems(items, context) {
