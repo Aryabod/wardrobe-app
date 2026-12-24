@@ -43,7 +43,7 @@ function canvas(width, height) {
   return [el, el.getContext('2d', { willReadFrequently: true })];
 }
 
-function readPixels({ data }) {
+function readPixels(data) {
   const values = new Float32Array(3 * SIZE * SIZE);
   for (let i = 0; i < SIZE * SIZE; i += 1) {
     for (let c = 0; c < 3; c += 1) values[c * SIZE * SIZE + i] = (data[i * 4 + c] / 255 - MEAN[c]) / SPREAD[c];
@@ -59,9 +59,10 @@ export async function cutOut(blob) {
   try {
     const [small, ctx] = canvas(SIZE, SIZE);
     ctx.drawImage(photo, 0, 0, SIZE, SIZE);
-    const input = new ort.Tensor('float32', readPixels(ctx.getImageData(0, 0, SIZE, SIZE)), [1, 3, SIZE, SIZE]);
+    const { data } = ctx.getImageData(0, 0, SIZE, SIZE);
+    const input = new ort.Tensor('float32', readPixels(data), [1, 3, SIZE, SIZE]);
     const output = await session.run({ [session.inputNames[0]]: input });
-    const mask = cleanMask(output[session.outputNames[0]].data, SIZE);
+    const mask = cleanMask(output[session.outputNames[0]].data, SIZE, data);
     if (!mask) return null;
 
     const pixels = ctx.createImageData(SIZE, SIZE);
