@@ -1,6 +1,6 @@
 import { $, h, label, picture, say, titleOf, updatePicture, run, twoTap } from '../ui.js';
 import { bar, choice, fill, readWears, showWears, wearChoice } from '../sheets.js';
-import { exampleOf } from '../core/examples.js';
+import { EXAMPLES, exampleOf, pickedExample } from '../core/examples.js';
 import { state, addOwnPhoto, changeItem, cutItem, removeItem, uncutItem, washItems, wearItem } from '../store.js';
 import { WARMTH, FORMALITY, SEASONS, COLOURS, typeName } from '../core/vocabulary.js';
 import { wearLimit } from '../core/laundry.js';
@@ -108,7 +108,7 @@ export function openEditor(id) {
     bar('editor-title', '', $('editor')),
     h('div', { id: 'edit-photo', className: 'frame' }, picture(item)),
     !item.photo && h('div', { className: 'head own' },
-      h('span', { id: 'edit-example', className: 'soft small' }), h('label', { className: 'button' }, ownText, own)),
+      h('span', { id: 'edit-caption', className: 'soft small' }), h('label', { className: 'button' }, ownText, own)),
     !item.photo && pasteBox,
     !item.photo && h('div', { id: 'edit-finder' }, h('div', { id: 'edit-link' }), versionFinder(() => ({ ...find(), name: name.value.trim() }), (version) => changeItem(id, (stored) => ({ ...stored, ...version })))),
     h('p', { id: 'edit-wears', className: 'soft label' }),
@@ -116,6 +116,7 @@ export function openEditor(id) {
     h('div', { className: 'group' },
       h('label', { className: 'row name' }, h('span', { textContent: 'Name' }), name),
       pick('type', { title: 'Type', groups: TYPE_GROUPS, text: (type) => label(typeName(type)) }),
+      h('div', { id: 'edit-kinds' }),
       pick('colour', { title: 'Colour', groups: [{ values: Object.keys(COLOURS) }], swatch: (colour) => COLOURS[colour] }),
       ...Object.entries(EXTRA_LOOKS).map(([key, props]) => pick(key, { ...props, onchange: (el) => set(el, key, readLook(el.value)) })),
       pick('warmth', { title: 'Warmth', groups: [{ values: WARMTH }] }),
@@ -151,6 +152,13 @@ export function renderEditor() {
   const show = (id, prop, value) => { if (!$(id).matches(':disabled')) $(id)[prop] = value; };
   for (const key of ['type', 'colour', 'warmth', 'formality']) show(`edit-${key}`, 'value', item[key] ?? '');
   for (const key of Object.keys(EXTRA_LOOKS)) show(`edit-${key}`, 'value', showLook(item[key]));
+  // The kinds there are depend on the type. The styles use them: a puffer is not elegant, a long coat is.
+  const kinds = (EXAMPLES[item.type] ?? []).filter(Boolean);
+  if ($('edit-kinds').dataset.type !== String(item.type)) {
+    $('edit-kinds').dataset.type = String(item.type);
+    $('edit-kinds').replaceChildren(...(kinds.length > 1 ? [pick('example', { title: 'Looks like', groups: [{ values: kinds }] })] : []));
+  }
+  if ($('edit-example')) show('edit-example', 'value', pickedExample(item));
   if (document.activeElement !== $('edit-name')) show('edit-name', 'value', item.name ?? '');
   if ($('edit-finder')) {
     $('edit-finder').hidden = !item.name;
@@ -160,7 +168,7 @@ export function renderEditor() {
   show('edit-ironing', 'checked', item.needsIroning);
   if ($('edit-cut')) show('edit-cut', 'checked', Boolean(item.cut));
   updatePicture($('edit-photo'), item);
-  if ($('edit-example')) $('edit-example').textContent = exampleOf(item) ? 'Example photo' : 'No photo yet';
+  if ($('edit-caption')) $('edit-caption').textContent = exampleOf(item) ? 'Example photo' : 'No photo yet';
   show('edit-wearLimit', 'value', showWears(item.wearLimit));
 }
 

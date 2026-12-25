@@ -37,6 +37,9 @@ export const EXAMPLES = {
 // The picture that was picked for this type, or null.
 export const pickedExample = ({ type, example }) => (example && EXAMPLES[type]?.includes(example) ? example : null);
 
+// What kind of piece it is: a puffer rather than a coat. Just the type when that says enough, or when nothing more is known.
+export const kindOf = (item) => (EXAMPLES[item.type]?.length > 1 && pickedExample(item)) || item.type;
+
 // The example picture that stands in for an item's own photo, or null.
 export function exampleOf(item) {
   const names = EXAMPLES[item.type];

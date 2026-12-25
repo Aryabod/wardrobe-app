@@ -57,7 +57,7 @@ The tests run anywhere with a recent version of [Node.js](https://nodejs.org) (w
 npm test
 ```
 
-One of them, `test/quality.test.js`, looks at the outfits themselves: for every occasion, style and kind of weather, also after many taps on "Not this", nothing may be wrong for the weather, too casual or out of style.
+One of them, `test/quality.test.js`, looks at the outfits themselves: for every occasion, style and kind of weather, also after many taps on "Not this", nothing may be wrong for the weather, too casual or out of style. What suits a style was judged separately from the rules, for every kind of clothing.
 
 ## Credits
 

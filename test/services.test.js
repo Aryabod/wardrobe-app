@@ -251,7 +251,23 @@ test('shopping ideas follow the forecast and say what a piece adds', async () =>
   [state.items, state.settings, state.daily] = before;
 });
 
-test('changing what an occasion means asks for a new outfit', async () => {
+test('an outfit that is only the closest there is says so, a mix made by hand does not', async () => {
+  const [hoodie, tee, jeans, joggers] = ['hoodie', 't-shirt', 'jeans', 'joggers'].map((type) => item(type));
+  state.items = [hoodie, tee, jeans];
+  await stylist.choose({ style: 'sporty', occasion: 'daily' });
+  answer = new Error('busy');
+  await stylist.suggest();
+  const closest = () => stylist.isClosest(stylist.todayPlan(), stylist.optionFor(stylist.todayPlan()));
+  assert.equal(closest(), true);
+  state.items = [hoodie, tee, jeans, joggers];
+  await stylist.suggest();
+  assert.equal(closest(), false);
+  await stylist.swap(stylist.optionFor(stylist.todayPlan()), joggers, jeans, { title: 'Your mix', why: '', tip: '' });
+  assert.equal(closest(), false);
+  await stylist.choose({ style: 'casual', occasion: 'office' });
+});
+
+test('changing what an occasion or style means asks for a new outfit', async () => {
   state.items = ['shirt', 'jeans', 'sneakers'].map((type) => item(type));
   answer = new Error('busy');
   await stylist.suggest();
@@ -267,6 +283,13 @@ test('changing what an occasion means asks for a new outfit', async () => {
   assert.equal(stylist.optionFor(stylist.todayPlan()), undefined);
   mean('formal');
   assert.ok(stylist.optionFor(stylist.todayPlan()), 'kept for what it was picked for');
+  // The rules of a style can change with an update of the app.
+  const { STYLES } = await import('../app/core/vocabulary.js');
+  const rules = STYLES[stylist.todayPlan().style];
+  const { means } = rules;
+  rules.means = 'something else';
+  assert.equal(stylist.optionFor(stylist.todayPlan()), undefined);
+  rules.means = means;
 });
 
 test('a piece in a shop is compared with what is owned', async () => {

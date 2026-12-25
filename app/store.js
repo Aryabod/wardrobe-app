@@ -1,6 +1,7 @@
 import * as platform from './platform.js';
 import { cutOut } from './cutout.js';
 import { cleanTags } from './core/tags.js';
+import { pickedExample } from './core/examples.js';
 import { localDate } from './core/dates.js';
 import { inLaundry, rewear, wear, wash, wearLimit } from './core/laundry.js';
 import { DEFAULT_SETTINGS, TYPES } from './core/vocabulary.js';
@@ -123,6 +124,7 @@ async function tag(id, blob) {
     throw e;
   }
   const tags = cleanTags(answer);
+  tags.example = pickedExample({ type: tags.type, example: answer.picture });
   if (!tags.type) throw new Error('The type was not recognised');
   // Only a jersey is asked for its name. Any other name would be made up.
   if (!['t-shirt', 'top'].includes(tags.type)) tags.name = null;
@@ -154,7 +156,7 @@ export const addDescribed = ({ id, text, owned, ...item }) => savePhotoRow('item
 export async function addOwnPhoto(id, file) {
   const photo = await platform.uploadPhoto(await platform.compressPhoto(file));
   try {
-    await changeItem(id, ({ example, ...item }) => {
+    await changeItem(id, (item) => {
       // From another device, or while a backup was loading. The one that is there stays.
       if (item.photo && item.photo !== photo) throw new Error('This piece already has a photo.');
       return { ...item, photo };

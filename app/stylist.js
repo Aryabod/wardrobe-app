@@ -4,8 +4,9 @@ import { unwear } from './core/laundry.js';
 import { localDate, season } from './core/dates.js';
 import { cleanWeather, TYPICAL } from './core/weather.js';
 import { isHot, rankItems, suitsDay } from './core/scoring.js';
+import { STYLES } from './core/vocabulary.js';
 import { shortlist, readOutfits, plainOutfit, currentOption, lookOf, rejectOption, swapChoices, swapPiece } from './core/suggestions.js';
-import { dropClashes, withoutRejected, suitable } from './core/outfits.js';
+import { dropClashes, mainPieces, withoutRejected, suitable } from './core/outfits.js';
 import { wardrobeGaps, runningLow } from './core/gaps.js';
 import { verdict } from './core/buying.js';
 import { cleanTags, text } from './core/tags.js';
@@ -43,8 +44,8 @@ export function todayPlan(saved = state.daily.today) {
 }
 
 const changeToday = (edit) => changeDaily('today', (saved) => edit(todayPlan(saved)));
-// Includes what the occasion means and whose forecast is used, so another meaning or city gives a new outfit.
-const lookKey = ({ date, occasion, style }) => [date, occasion, style, state.settings.occasions[occasion], savedWeather()?.city ?? ''].join('|');
+// Includes what the occasion and style mean and whose forecast is used, so another meaning or city gives a new outfit.
+const lookKey = ({ date, occasion, style }) => [date, occasion, style, state.settings.occasions[occasion], STYLES[style]?.means, savedWeather()?.city ?? ''].join('|');
 const wornKey = ({ occasion, style }) => `${occasion}|${style}`;
 const NO_LOOK = { options: [], rejected: [] };
 
@@ -69,6 +70,10 @@ const fitting = (plan) => suitable(ranking(plan), dayOf(plan));
 const suited = (plan) => typedItems().filter((item) => suitsDay(item, dayOf(plan))).length;
 // Whether suitable clothes were added since the outfit was picked. False for a mix with a swapped piece, which stays.
 export const hasNewClothes = (plan) => lookFor(plan).suited < suited(plan);
+
+// Whether an outfit is only the closest there is. A mix put together by hand was wanted that way.
+export const isClosest = (plan, option) => lookFor(plan).suited !== undefined
+  && mainPieces(inOutfit(option)).some((item) => !suitsDay(item, dayOf(plan)));
 
 // Saves new options for the current choices. If only the ranking could be used, the reason is saved with it.
 export async function suggest() {

@@ -2,7 +2,7 @@ import { $, h, capital, picture, problem, run, titleOf } from '../ui.js';
 import { bar, choice, fill } from '../sheets.js';
 import { icon } from '../icons.js';
 import { state, cleanItems, laundryItems, typedItems } from '../store.js';
-import { choicesFor, choose, hasNewClothes, lookUpWeather, lowNow, optionFor, reject, saveWears, savedWeather, suggest, swap, todayPlan, undoWear, unsavedWears, wearOutfit, weatherNow, wornFor } from '../stylist.js';
+import { choicesFor, choose, hasNewClothes, isClosest, lookUpWeather, lowNow, optionFor, reject, saveWears, savedWeather, suggest, swap, todayPlan, undoWear, unsavedWears, wearOutfit, weatherNow, wornFor } from '../stylist.js';
 import { TYPES } from '../core/vocabulary.js';
 import { isCutOut } from '../core/examples.js';
 import { inOrder, layOut } from '../core/outfits.js';
@@ -135,7 +135,7 @@ async function save(control, action) {
   renderToday();
 }
 
-function outfitCard(option, worn) {
+function outfitCard(plan, option, worn) {
   const items = inOrder(option.ids.map((id) => state.items.find((item) => item.id === id)).filter((item) => TYPES[item?.type]));
   const fixed = worn || compact();
   const wear = h('button', { className: 'primary', onclick: () => save(wear, () => wearOutfit(option)) }, 'Wear this');
@@ -150,6 +150,7 @@ function outfitCard(option, worn) {
     outfitPicture(items, (item) => (fixed ? openEditor(item.id) : openSwap(option, item))),
     !worn && h('div', { className: 'actions' }, wear, next),
     h('p', { className: 'soft why', textContent: option.why }),
+    !worn && isClosest(plan, option) && h('p', { className: 'soft small hint', textContent: `Closest match: nothing clean really suits “${capital(plan.style)}” and “${capital(plan.occasion)}” today.` }),
     !fixed && h('p', { className: 'soft small hint', textContent: 'Tap a piece to swap only that one.' }),
     option.tip && h('p', { className: 'tip' }, icon('today'), h('span', { textContent: option.tip })),
     option.plain && h('p', { className: 'soft small hint', textContent: `Picked without styling advice. ${option.issue ? problem(option.issue) : ''}`.trim() }),
@@ -178,7 +179,7 @@ function outfitView(plan) {
   if (!state.ready) return h('div', { className: 'stage' }, h('div', { className: 'wait' }, h('i'), h('i')));
   const worn = wornFor(plan);
   const option = worn ?? optionFor(plan);
-  if (option && (worn || busy !== 'outfit')) return outfitCard(option, Boolean(worn));
+  if (option && (worn || busy !== 'outfit')) return outfitCard(plan, option, Boolean(worn));
   if (state.adding) return notice('Adding your clothes', 'Your outfit is picked when they are all here.');
   if (!typedItems().length) {
     return notice('Start with your clothes', `Add a photo of each item, or describe them. ${PHOTO_TIP}`,

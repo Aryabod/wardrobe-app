@@ -194,6 +194,10 @@ test('a new item is kept when tagging fails', async () => {
   assert.equal(await store.addItem(new Blob(['x'])), null);
   assert.equal(docs['items/new'].type, 'shirt');
   assert.equal(docs['items/new'].colour, 'navy');
+  // A coat alone does not tell whether it is elegant.
+  answer = { type: 'coat', colour: 'black', picture: 'puffer' };
+  await store.addItem(new Blob(['x']));
+  assert.equal(docs['items/new'].example, 'puffer');
 });
 
 test('a type picked while the tags are on their way stays', async () => {
@@ -310,7 +314,7 @@ test('own wear limits decide what is clean, and what wearing again leaves', asyn
   Object.assign(store.state, { items: [], settings });
 });
 
-test('an own photo replaces the example, and a described piece is added once', async () => {
+test('an own photo is shown instead of the example, which still says what kind it is, and a described piece is added once', async () => {
   deleted.length = 0;
   docs['items/o'] = { type: 'coat', example: 'puffer', wears: 2 };
   failing = 'before';
@@ -319,7 +323,7 @@ test('an own photo replaces the example, and a described piece is added once', a
   failing = 'after';
   await store.addOwnPhoto('o', new Blob(['x']));
   failing = '';
-  assert.deepEqual([docs['items/o'], deleted], [{ type: 'coat', wears: 2, photo: 'photo1' }, []]);
+  assert.deepEqual([docs['items/o'], deleted], [{ type: 'coat', example: 'puffer', wears: 2, photo: 'photo1' }, []]);
   docs['items/o'].photo = 'newer';
   await assert.rejects(store.addOwnPhoto('o', new Blob(['x'])), /already has a photo/);
   assert.deepEqual([docs['items/o'].photo, deleted], ['newer', ['photo1']]);

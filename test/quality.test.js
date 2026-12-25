@@ -3,23 +3,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rankItems, suitsDay } from '../app/core/scoring.js';
-import { bottoms, completeOutfit, suitable, tops, withoutRejected } from '../app/core/outfits.js';
+import { bottoms, completeOutfit, goTogether, suitable, tops, withoutRejected } from '../app/core/outfits.js';
 import { currentOption, lookOf, plainOutfit, readOutfits, rejectOption, shortlist } from '../app/core/suggestions.js';
-import { OCCASIONS, STYLES } from '../app/core/vocabulary.js';
+import { OCCASIONS, STYLES, TYPES } from '../app/core/vocabulary.js';
+import { EXAMPLES, kindOf } from '../app/core/examples.js';
 import { item } from './helpers.js';
+
+// What belongs to each style, in the order of STYLES: + yes, . acceptable, - wrong. Judged in two separate reviews
+// that had not seen the rules of the app, one of them from menswear guides. Where one of them said wrong, it is wrong.
+const VERDICTS = {
+  't-shirt': '+.+++.', shirt: '+++-.+', 'short-sleeve-shirt': '+..-+.', polo: '+++..+', top: '+.+++.', 'tank-top': '.--+.-',
+  sweater: '+++-.+', 'quarter-zip': '+++--+', sweatshirt: '+-+++-', hoodie: '+-.++-', cardigan: '++.-.+', vest: '.+.--+', blazer: '-++--+',
+  suit: '-+.--+', tie: '-+---+', bomber: '+.+.+-', 'leather-jacket': '+..-+-', 'denim-jacket': '+-.-+-', jacket: '+..++-',
+  'long-coat': '.++-.+', puffer: '+-.++-', poncho: '------', jeans: '+++-+-', trousers: '+++-.+', 'dress-trousers': '-++-.+',
+  joggers: '.--++-', shorts: '+..++-', overalls: '.---+-', 'dress-shoes': '-+.--+', loafers: '.++-.+', sneakers: '+.+++.', boots: '+++-++',
+  sandals: '.---.-', beanie: '+.+++-', cap: '+-.++-', scarf: '+++-.+', belt: '+++-.+', watch: '+++..+', gloves: '.+...+', bag: '+++++.',
+};
+// No pictures of their own. The photo of a coat, shoes or a hat does not always tell which kind it is.
+const UNKNOWN = ['coat', 'shoes', 'hat', 'socks', 'accessory'];
+// The one place where the app differs: pleated trousers with a t-shirt and sneakers are fine on a casual day.
+const verdictOf = (kind, style) => (kind === 'dress-trousers' && style === 'casual' ? '.' : VERDICTS[kind]?.[Object.keys(STYLES).indexOf(style)]);
 
 const smart = (type, colour, more) => item(type, { colour, formality: 'smart-casual', ...more });
 const light = { warmth: 'light' };
+const warm = { warmth: 'warm' };
 const cool = { seasons: ['autumn', 'winter'] };
+const slack = { formality: 'very-casual' };
 const WARDROBE = [
   smart('trousers', 'black', { example: 'dress-trousers', lastWorn: '2026-07-01' }), smart('trousers', 'tan'), item('jeans', { colour: 'blue' }),
-  item('joggers', { formality: 'very-casual' }), item('shorts', { colour: 'navy', ...light, seasons: ['summer'] }),
-  smart('shirt', 'white', { formality: 'business-casual', ...light }), smart('polo', 'black', light), smart('polo', 'olive', light),
-  smart('polo', 'cream', light), item('t-shirt', light), item('t-shirt', { colour: 'white', ...light }), item('top', { colour: 'white', ...light }),
-  smart('sweater', 'black', cool), smart('sweater', 'grey', { warmth: 'warm', ...cool }), item('sweatshirt', { colour: 'burgundy' }), item('hoodie'),
-  smart('coat', 'black', { example: 'long-coat', warmth: 'warm', ...cool }), item('coat', { example: 'puffer', warmth: 'warm', ...cool }),
-  item('jacket', { ...light, seasons: ['spring', 'autumn'] }),
-  smart('shoes', 'black', { formality: 'business-casual' }), item('sneakers', { colour: 'white' }), item('boots', { colour: 'brown', warmth: 'warm' }), smart('belt', 'black'),
+  item('joggers', slack), item('shorts', { colour: 'navy', ...light, seasons: ['summer'] }), item('overalls'),
+  smart('shirt', 'white', { formality: 'business-casual', ...light }), smart('shirt', 'blue', { example: 'short-sleeve-shirt', ...light }),
+  smart('polo', 'black', light), smart('polo', 'olive', light), smart('polo', 'cream', light), smart('polo', 'yellow', light),
+  item('t-shirt', light), item('t-shirt', { colour: 'white', ...light }), item('top', { colour: 'white', ...light }), item('tank-top', { ...light, ...slack }),
+  item('t-shirt', { name: 'Club home jersey', colour: 'blue', colour2: 'red', pattern: 'stripes', ...light, ...slack }),
+  smart('sweater', 'black', cool), smart('sweater', 'grey', { ...warm, ...cool }), smart('sweater', 'navy', { example: 'quarter-zip' }),
+  item('sweatshirt', { colour: 'burgundy', example: 'quarter-zip' }), item('sweatshirt', { colour: 'grey' }), item('hoodie'), smart('cardigan', 'navy'), smart('vest', 'grey'),
+  smart('blazer', 'navy', { formality: 'business-casual' }),
+  smart('coat', 'black', { example: 'long-coat', ...warm, ...cool }), item('coat', { example: 'puffer', ...warm, ...cool }),
+  item('jacket', { ...light, seasons: ['spring', 'autumn'] }), ...['bomber', 'leather-jacket', 'denim-jacket'].map((example) => item('jacket', { example })),
+  smart('shoes', 'black', { example: 'dress-shoes', formality: 'business-casual' }), smart('shoes', 'brown', { example: 'loafers' }),
+  item('sneakers', { colour: 'white' }), item('sneakers', { colour: 'brown' }), item('boots', { colour: 'brown', ...warm }), item('sandals', { ...light, ...slack }),
+  smart('belt', 'black'), smart('tie', 'navy'), item('scarf', { colour: 'grey', ...warm, ...cool }), item('watch', { colour: 'silver' }),
+  ...['beanie', 'cap'].map((example) => item('hat', { example })), item('bag'), item('accessory', { example: 'gloves', ...warm, ...cool }),
 ];
 const DAYS = {
   frost: { today: '2027-01-15', weather: { minC: -6, maxC: 0, rainChance: 0 } },
@@ -30,22 +55,31 @@ const DAYS = {
 };
 const TAPS = 12;
 
+// Joggers do not go to the office, so jeans are the closest to sporty there.
+const onlyChoice = ({ type }, occasion, style) => style === 'sporty' && occasion !== 'daily' && type === 'jeans';
+
 // Everything a person would call wrong about this outfit.
 function wrong(outfit, { weather, occasion, style }) {
   const has = (...types) => outfit.some(({ type, example }) => types.includes(type) || types.includes(example));
   const average = (weather.minC + weather.maxC) / 2;
   return [
     average < 17 && has('shorts', 'sandals', 'tank-top') && 'bare in the cold',
-    average < 15 && !has('shirt', 'top', 'sweater', 'sweatshirt', 'hoodie') && 'only short sleeves in the cold',
+    average < 15 && !has('shirt', 'top', 'sweater', 'sweatshirt', 'hoodie', 'cardigan', 'blazer') && 'only short sleeves in the cold',
     weather.minC < 3 && !has('coat') && 'no warm coat in the frost',
     weather.maxC > 25 && has('coat', 'sweater', 'hoodie') && 'too warm in the heat',
     average > 14 && has('coat') && 'a winter coat on a mild day',
     average > 21 && outfit.some(({ warmth }) => warmth === 'warm') && 'something warm in the heat',
-    occasion !== 'daily' && has('joggers', 'shorts') && 'too casual for the occasion',
-    style === 'elegant' && has('jeans', 'sneakers', 'hoodie', 'sweatshirt', 'puffer', 't-shirt') && 'not elegant',
-    style === 'sporty' && has('dress-trousers', 'shoes', 'shirt', 'long-coat') && 'not sporty',
-    style === 'streetwear' && has('dress-trousers', 'shoes') && 'not streetwear',
-    style === 'classic' && has('hoodie', 'joggers') && 'not classic',
+    has('polo') && has('quarter-zip', 'hoodie') && 'two collars',
+    has('joggers') && has('shirt', 'sweater', 'quarter-zip', 'cardigan', 'blazer', 'shoes') && 'joggers with something smart',
+    has('dress-trousers') && has('hoodie', 'tank-top') && 'pleated trousers with a hoodie',
+    has('dress-shoes') && has('jeans', 'shorts') && 'dress shoes with jeans',
+    style === 'sporty' && average < 21 && !has('joggers', 'shorts', 'hoodie', 'sweatshirt') && !outfit.some(({ name }) => name) && 'nothing sporty in it',
+    ['classic', 'minimalist'].includes(style) && outfit.some(({ type, colour }) => type === 'sneakers' && colour === 'brown') && `basketball sneakers are not ${style}`,
+    has('tie') && !outfit.some((one) => kindOf(one) === 'shirt') && 'a tie without a button-up',
+    occasion !== 'daily' && has('joggers', 'shorts', 'overalls', 'tank-top', 'sandals') && 'too casual for the occasion',
+    ...outfit.filter((one) => verdictOf(kindOf(one), style) === '-' && !onlyChoice(one, occasion, style)).map((one) => `${kindOf(one)} is not ${style}`),
+    ['classic', 'minimalist', 'elegant'].includes(style) && outfit.some(({ name }) => name) && `a football jersey is not ${style}`,
+    ['minimalist', 'elegant'].includes(style) && outfit.some(({ colour }) => colour === 'yellow') && `yellow is not ${style}`,
   ].filter(Boolean);
 }
 
@@ -80,6 +114,17 @@ function tapThrough(pick, check, wardrobe = WARDROBE) {
 const describe = (outfit) => outfit.map(({ colour, type }) => `${colour} ${type}`).join(' + ');
 const isRight = (outfit, day, where) => assert.deepEqual(wrong(outfit, day), [], `${where}: ${describe(outfit)}`);
 
+test('every kind of clothing has a place in the rules, and nothing wrong counts as part of a style', () => {
+  const kinds = new Set([...Object.keys(TYPES), ...Object.values(EXAMPLES).filter((names) => names.length > 1).flat().filter(Boolean)]);
+  // A new kind has to be judged first, or it would show up in no style at all.
+  assert.deepEqual([...kinds].filter((kind) => !VERDICTS[kind] && !UNKNOWN.includes(kind)), []);
+  for (const [style, { wears, fine }] of Object.entries(STYLES)) {
+    assert.deepEqual([...wears, ...fine].filter((kind) => !kinds.has(kind)), [], `${style}: unknown kinds`);
+    assert.deepEqual(wears.filter((kind) => verdictOf(kind, style) === '-'), [], `${style}: wrong`);
+    assert.deepEqual(Object.keys(VERDICTS).filter((kind) => verdictOf(kind, style) === '+' && ![...wears, ...fine].includes(kind)), [], `${style}: forgotten`);
+  }
+});
+
 test('every outfit suits the weather, the occasion and the style, however often it is turned down', () => {
   tapThrough(plainOutfit, isRight);
 });
@@ -88,9 +133,10 @@ test('careless advice still ends in an outfit that suits the day', () => {
   // The same "random" picks on every run.
   let seed = 7;
   const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const careless = (offered, weather) => {
+  const careless = (offered, weather, seen) => {
     const picks = Array.from({ length: 1 + Math.floor(random() * 5) }, () => 1 + Math.floor(random() * offered.length));
-    return readOutfits({ outfits: [{ items: picks }] }, offered, weather)[0];
+    // Like the app: advice that cannot be worn is left out.
+    return readOutfits({ outfits: [{ items: picks }] }, offered, weather)[0] ?? plainOutfit(offered, weather, seen);
   };
   for (let round = 0; round < 10; round += 1) tapThrough(careless, isRight);
 });
@@ -102,8 +148,8 @@ test('"Not this" shows no outfit again before everything else had its turn', () 
     tapThrough(plainOutfit, (outfit, day, where, shown) => {
       const { weather, today } = day;
       const fit = suitable(rankItems(wardrobe, day), { ...day, today });
-      // Every top with every pair of trousers.
-      const pairs = tops(fit).length * bottoms(fit).length;
+      // Every top with every pair of trousers it goes with.
+      const pairs = tops(fit).flatMap((top) => bottoms(fit).filter((bottom) => goTogether([top, bottom]))).length;
       const first = shown.slice(0, Math.min(pairs, TAPS));
       assert.equal(new Set(first).size, first.length, `${where}: ${describe(outfit)} again, ${weather.minC} degrees`);
       if (shown.length > 1) assert.notEqual(shown.at(-1), shown.at(-2), where);

@@ -59,19 +59,61 @@ export const OCCASIONS = {
   'going out': ['smart-casual', 'business-casual', 'formal'],
 };
 
-// What each style means. Clothes to avoid, by type or by picture, are only used when nothing better is clean.
-// least: how smart a piece has to be. plain: without patterns.
-const DRESSY = ['suit', 'blazer', 'tie', 'shoes', 'dress-trousers'];
+// What each style means and which clothes belong to it, by picture where a type has more than one, else by type.
+// wears: what makes the style. fine: only when nothing better is clean. Anything that is in neither looks wrong.
+// least: how smart a piece has to be. plain: without patterns. loud: colours that do not suit it. neat: only plain sneakers in a quiet colour.
+// needs: at least one of these, or a jersey.
+const SMALL = ['socks', 'watch', 'gloves', 'bag', 'accessory'];
+const DRESSED = [...SMALL, 'belt', 'scarf'];
+const LOUD = ['yellow', 'orange', 'purple', 'gold'];
+export const QUIET = ['white', 'cream', 'grey', 'black', 'navy'];
 export const STYLES = {
-  casual: { means: 'relaxed and simple, nothing dressy', avoid: ['suit', 'tie'] },
-  classic: { means: 'timeless and neat: a button-up, polo or plain knit with trousers or clean jeans', least: 'casual', avoid: ['hoodie', 'joggers', 'tank-top'] },
-  minimalist: { means: 'few plain pieces in neutral colours, no patterns, no bright colours', avoid: ['tie'], plain: true },
-  sporty: { means: 'athletic and comfortable: sneakers, sweatshirts, hoodies, zips and joggers where the occasion allows them', avoid: [...DRESSY, 'shirt', 'long-coat', 'belt'] },
-  streetwear: { means: 'loose and layered: hoodies, t-shirts, jeans, puffers and sneakers', avoid: DRESSY },
+  casual: {
+    means: 'relaxed and simple, nothing dressy',
+    wears: [...DRESSED, 't-shirt', 'top', 'shirt', 'short-sleeve-shirt', 'polo', 'tank-top', 'sweater', 'quarter-zip', 'sweatshirt', 'hoodie', 'cardigan', 'vest',
+      'jacket', 'bomber', 'leather-jacket', 'denim-jacket', 'coat', 'long-coat', 'puffer', 'jeans', 'trousers', 'dress-trousers', 'joggers', 'shorts', 'overalls',
+      'sneakers', 'boots', 'loafers', 'sandals', 'hat', 'beanie', 'cap'],
+    fine: ['shoes'],
+  },
+  classic: {
+    means: 'timeless and neat: a button-up, polo or plain knit with trousers or clean jeans',
+    least: 'casual',
+    loud: LOUD,
+    neat: true,
+    wears: [...DRESSED, 'tie', 'shirt', 'polo', 'sweater', 'quarter-zip', 'cardigan', 'vest', 'blazer', 'suit', 'long-coat', 'jeans', 'trousers', 'dress-trousers',
+      'shoes', 'dress-shoes', 'loafers', 'boots', 'sneakers'],
+    fine: ['t-shirt', 'top', 'short-sleeve-shirt', 'jacket', 'bomber', 'leather-jacket', 'coat', 'shorts', 'hat', 'beanie'],
+  },
+  minimalist: {
+    means: 'few plain pieces in neutral colours, clean lines, no patterns, no bright colours',
+    least: 'casual',
+    plain: true,
+    loud: [...LOUD, 'red', 'pink', 'burgundy'],
+    neat: true,
+    wears: [...DRESSED, 't-shirt', 'top', 'shirt', 'polo', 'sweater', 'quarter-zip', 'sweatshirt', 'blazer', 'long-coat', 'bomber', 'jeans', 'trousers', 'dress-trousers', 'shorts',
+      'sneakers', 'loafers', 'boots', 'beanie'],
+    fine: ['short-sleeve-shirt', 'hoodie', 'cardigan', 'vest', 'suit', 'jacket', 'leather-jacket', 'denim-jacket', 'coat', 'puffer', 'shoes', 'dress-shoes', 'hat', 'cap'],
+  },
+  sporty: {
+    means: 'athletic: joggers, hoodies, sweatshirts, t-shirts and sneakers. Never knitwear, a collar or anything dressy. Jeans only when there are no joggers in the list, and then with a hoodie, sweatshirt or jersey',
+    needs: ['joggers', 'shorts', 'hoodie', 'sweatshirt'],
+    wears: [...SMALL, 't-shirt', 'top', 'tank-top', 'sweatshirt', 'hoodie', 'jacket', 'puffer', 'joggers', 'shorts', 'sneakers', 'hat', 'beanie', 'cap'],
+    // Joggers do not suit every occasion.
+    fine: ['polo', 'bomber', 'coat', 'jeans'],
+  },
+  streetwear: {
+    means: 'loose and layered: hoodies, sweatshirts, t-shirts, jeans or joggers, a puffer or short jacket, and sneakers. Nothing dressy, no fine knits',
+    wears: [...DRESSED, 't-shirt', 'top', 'short-sleeve-shirt', 'sweatshirt', 'hoodie', 'jacket', 'bomber', 'leather-jacket', 'denim-jacket', 'puffer',
+      'jeans', 'joggers', 'shorts', 'overalls', 'sneakers', 'boots', 'hat', 'beanie', 'cap'],
+    fine: ['tank-top', 'shirt', 'polo', 'sweater', 'cardigan', 'coat', 'long-coat', 'trousers', 'dress-trousers', 'loafers', 'sandals'],
+  },
   elegant: {
-    means: 'refined and polished: dress trousers, a button-up or fine knit, leather shoes and a long coat. Few colours, no sporty pieces',
+    means: 'refined and polished: dress trousers, a button-up, polo or fine knit, leather shoes and a long coat. Few colours, no sporty pieces',
     least: 'smart-casual',
-    avoid: ['jeans', 'joggers', 'shorts', 'hoodie', 'sweatshirt', 't-shirt', 'tank-top', 'sneakers', 'sandals', 'puffer', 'cap'],
+    loud: [...LOUD, 'red'],
+    wears: [...DRESSED, 'tie', 'shirt', 'polo', 'sweater', 'quarter-zip', 'cardigan', 'vest', 'blazer', 'suit', 'long-coat', 'trousers', 'dress-trousers',
+      'shoes', 'dress-shoes', 'loafers', 'boots'],
+    fine: ['t-shirt', 'top', 'short-sleeve-shirt', 'coat', 'sneakers'],
   },
 };
 

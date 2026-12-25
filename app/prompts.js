@@ -1,7 +1,7 @@
 // The type rules and styling principles are adapted from Wardrowbe's prompts (MIT, see NOTICE).
 import { TYPES, WARMTH, FORMALITY, SEASONS, COLOURS, PATTERNS, STYLES, typeName } from './core/vocabulary.js';
 import { SKIES } from './core/weather.js';
-import { EXAMPLES, pickedExample } from './core/examples.js';
+import { EXAMPLES, kindOf } from './core/examples.js';
 
 const list = (values) => values.join(', ');
 
@@ -24,20 +24,21 @@ const TAG_JSON = '"name": null, "type": "...", "colour": "...", "colour2": null,
 
 const SEEN_NAME = 'name: null, except for a sports jersey of which you clearly see the club or country, such as "FC Barcelona home jersey".';
 
-export const TAG_PROMPT = `Look at the main menswear item in this photo and tag it. Use only the values listed.
-
-${TAGS}
-${IRONING}
-${SEEN_NAME}
-
-Reply with only this JSON object:
-{${TAG_JSON}, "needsIroning": false}`;
-
 const LOOKS = Object.entries(EXAMPLES).filter(([, names]) => names.length > 1)
   .map(([type, names]) => `- ${type}: ${list(names.filter(Boolean))}`).join('\n');
 
 const PICTURE = `picture, the one that looks most like the piece, or null for other types:
 ${LOOKS}`;
+
+export const TAG_PROMPT = `Look at the main menswear item in this photo and tag it. Use only the values listed.
+
+${TAGS}
+${IRONING}
+${PICTURE}
+${SEEN_NAME}
+
+Reply with only this JSON object:
+{${TAG_JSON}, "needsIroning": false, "picture": null}`;
 
 export const describePrompt = (text) => `${WEARER} describes clothes he owns, as one piece or a whole list. Turn every piece of clothing in it into an entry with tags. Use only the values listed.
 
@@ -80,12 +81,7 @@ Reply with only this JSON object, temperatures in Celsius:
 {"minC": number, "maxC": number, "rainChance": number from 0 to 100, "sky": one of "${SKIES.join('", "')}", "summary": "at most 8 words", "source": "https://..."}`;
 
 // The picked example says more than the type, but it is only the closest picture there is.
-function kind(item) {
-  const { type } = item;
-  const example = pickedExample(item);
-  const telling = example && example !== type && EXAMPLES[type].length > 1;
-  return telling ? `${typeName(type)} (looks like ${example})` : typeName(type);
-}
+const kind = (item) => typeName(item.type) + (kindOf(item) === item.type ? '' : ` (looks like ${kindOf(item)})`);
 
 function colours({ colour, colour2, pattern }) {
   if (!colour) return null;
@@ -113,11 +109,13 @@ Rules:
 - Only what ${WEARER} would wear today: modern, relaxed and age-appropriate, also when it has to be smart. Nothing feminine, and nothing that makes him look middle-aged.
 - The style decides. Someone who sees the outfit should name that style without being told.
 - Each outfit is a top, a bottom and shoes. Add layers when it is cold, and an outer layer for cold or rain. Below 15°C no short sleeves on their own: wear a sweater over them, or long sleeves.
-- At most one item per body part. Accessories only when they add something.
+- At most one item per body part. A sweater or hoodie can go over a t-shirt, polo, button-up or long sleeve, but those four are never worn together. Accessories only when they add something.
 - Colours: tones of one colour, or neutrals with one accent. At most 3 colours besides neutrals.
-- Every piece suits the occasion and is about as formal as the others. Joggers go with sneakers, never with a button-up, blazer or leather shoes.
+- Every piece suits the occasion and is about as formal as the others. Joggers go with sneakers, a hoodie, a sweatshirt or a plain top, never with knitwear, a button-up, a blazer or leather shoes. No hoodie with pleated trousers, and no dress shoes with jeans.
 - A sports jersey is the eye-catcher: the rest stays plain and casual.
-- A belt matches the colour of leather shoes.
+- A belt matches the colour of leather shoes. A suit goes with leather shoes. A tie goes with a long-sleeved button-up only.
+- No denim jacket with jeans of nearly the same blue, and no beige or light gold top with tan trousers: it looks like a failed match.
+- A polo goes under a crew-neck knit, never under a hoodie or quarter-zip.
 - Balance loose with fitted, and mix textures. Layers should still look good when the outer one comes off.
 - Use different tops and bottoms across the outfits where possible. Best outfit first.
 - Say about a piece only what the list says. Blue jeans are blue, not dark. A tip never calls the outfit itself a mismatch.

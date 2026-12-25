@@ -1,6 +1,7 @@
 import { TYPES } from './vocabulary.js';
 import { text } from './tags.js';
-import { bottoms, completeOutfit, fitsInstead, mainPieces, tops, withoutRejected } from './outfits.js';
+import { kindOf } from './examples.js';
+import { bottoms, completeOutfit, dropClashes, fitsInstead, goTogether, mainPieces, tops, withoutRejected } from './outfits.js';
 
 const PER_SLOT = 12;
 
@@ -21,9 +22,10 @@ export function readOutfits(answer, listed, weather) {
   const outfits = [];
   for (const raw of Array.isArray(answer?.outfits) ? answer.outfits : []) {
     const picks = [...new Set([].concat(raw?.items ?? []))].map((n) => listed[Number(n) - 1]).filter(Boolean);
-    const outfit = picks.length ? completeOutfit(picks, listed, weather) : null;
+    const buttonUp = dropClashes(picks).some((item) => kindOf(item) === 'shirt');
+    const outfit = picks.length ? completeOutfit(picks.filter(({ type }) => type !== 'tie' || buttonUp), listed, weather) : null;
     const ids = outfit?.map((item) => item.id);
-    if (ids && !outfits.some((other) => sameItems(other.ids, ids))) {
+    if (ids && goTogether(outfit) && !outfits.some((other) => sameItems(other.ids, ids))) {
       // With a piece left out that did not fit, the words can be about something that is not there.
       const said = picks.every((item) => ids.includes(item.id)) ? raw : {};
       outfits.push({ ids, title: text(said.title, 60) || 'Today’s outfit', why: text(said.why, 240), tip: text(said.tip, 200) });
@@ -38,12 +40,13 @@ export const lookOf = (outfit) => mainPieces(outfit).map(({ id }) => id).sort().
 // The best outfit that was not turned down yet, or null. seen: the looks that were.
 export function unseenOutfit(ranked, weather, seen = []) {
   const best = completeOutfit([], ranked, weather);
-  if (!best || !seen.includes(lookOf(best))) return best;
+  const isNew = (outfit) => outfit && goTogether(outfit) && !seen.includes(lookOf(outfit));
+  if (isNew(best)) return best;
   const lower = bottoms(ranked);
   const pairs = tops(ranked).flatMap((top, i) => lower.map((bottom, j) => ({ pieces: [top, bottom], rank: i + j })));
   for (const { pieces } of pairs.sort((a, b) => a.rank - b.rank)) {
     const outfit = completeOutfit(pieces, ranked, weather);
-    if (outfit && !seen.includes(lookOf(outfit))) return outfit;
+    if (isNew(outfit)) return outfit;
   }
   return null;
 }

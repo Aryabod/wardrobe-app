@@ -1,6 +1,7 @@
 // Adapted from Wardrowbe's item scorer (MIT, see NOTICE), using a warmth tag instead of materials.
-import { TYPES, FORMALITY, SEASONS, STYLES } from './vocabulary.js';
+import { TYPES, FORMALITY, QUIET, SEASONS, STYLES } from './vocabulary.js';
 import { daysBetween, season } from './dates.js';
+import { kindOf } from './examples.js';
 
 const COLD = 10;
 const HOT = 25;
@@ -66,7 +67,7 @@ export function formalityScore(item, allowed) {
 }
 
 // One level off is still fine to wear, except for clothes that look casual however smart the rest is.
-const SLACK = ['joggers', 'shorts', 'tank-top', 'sandals'];
+const SLACK = ['joggers', 'shorts', 'overalls', 'tank-top', 'sandals'];
 export const suitsOccasion = (item, allowed) => formalityScore(item, allowed) >= (SLACK.includes(item.type) ? 1 : 0.5);
 
 export function seasonScore(item, today, weather) {
@@ -96,17 +97,18 @@ export function scoreItem(item, { weather, allowed, today }) {
 }
 
 // Styles added by hand have no rules, so everything suits them.
-function suitsStyle(item, style) {
-  const { least, avoid = [], plain } = STYLES[style] ?? {};
-  return !(plain && item.pattern) && !avoid.includes(item.type) && !avoid.includes(item.example)
-    && (!least || FORMALITY.indexOf(item.formality) >= FORMALITY.indexOf(least));
-}
+const isFine = (item, { wears, fine }) => [...wears, ...fine].includes(kindOf(item));
+const suitsStyle = (item, { wears, least, plain, neat, loud = [] }) => wears.includes(kindOf(item)) && !(plain && item.pattern)
+  && (TYPES[item.type].slot === 'accessory' || !loud.includes(item.colour))
+  && !(neat && item.type === 'sneakers' && (item.colour2 || !QUIET.includes(item.colour)))
+  && (!least || FORMALITY.indexOf(item.formality) >= FORMALITY.indexOf(least));
 
 // What an item has to suit to be worn, the most important first.
 export const DAY_RULES = [
   (item, { weather }) => weatherScore(item, weather) >= 0.5,
   (item, { allowed }) => suitsOccasion(item, allowed),
-  (item, { style }) => suitsStyle(item, style),
+  (item, { style }) => !STYLES[style] || isFine(item, STYLES[style]),
+  (item, { style }) => !STYLES[style] || suitsStyle(item, STYLES[style]),
 ];
 export const suitsDay = (item, day) => DAY_RULES.every((suits) => suits(item, day));
 

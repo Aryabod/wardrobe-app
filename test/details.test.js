@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { item } from './helpers.js';
 import { completeOutfit, suitable } from '../app/core/outfits.js';
 import { recencyScore, suitsDay, weatherScore } from '../app/core/scoring.js';
-import { currentOption, rejectOption } from '../app/core/suggestions.js';
+import { currentOption, plainOutfit, readOutfits, rejectOption } from '../app/core/suggestions.js';
 import { cleanTags } from '../app/core/tags.js';
 import { cleanWeather } from '../app/core/weather.js';
 import { readPieces, similarItems } from '../app/core/examples.js';
@@ -81,6 +81,19 @@ test('a short-sleeved shirt gets a sweater in the cold, and long sleeves come ba
   const smart = { formality: 'smart-casual' };
   const all = [item('polo', smart), item('hoodie'), item('trousers', smart)];
   assert.deepEqual(suitable(all, { weather: cold, allowed: OCCASIONS.office, style: 'elegant' }), all);
+});
+
+test('pieces that never go together are only worn when there is nothing else', () => {
+  const [polo, zip, trousers, joggers, knit, sneakers] = [
+    item('polo'), item('sweater', { example: 'quarter-zip' }), item('trousers'), item('joggers'), item('sweater'), item('sneakers'),
+  ];
+  assert.deepEqual(completeOutfit([polo, trousers], [polo, zip, trousers], cold), [zip, trousers], 'no polo alone in the cold');
+  const few = [knit, joggers, sneakers];
+  const option = plainOutfit(few, cold, []);
+  assert.equal(option.ids.length, 3);
+  assert.equal(currentOption({ options: [option], rejected: [] }, few), option);
+  assert.equal(rejectOption({ options: [option], rejected: [] }, option, few), null);
+  assert.deepEqual(readOutfits({ outfits: [{ items: [1, 2, 3] }] }, few, cold), []);
 });
 
 test('a suit has its own jacket, and a winter coat stays home when it is mild, also as the only one', () => {

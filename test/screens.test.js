@@ -126,6 +126,24 @@ test('each piece opens, and its name can be changed', async () => {
   noMessage();
 });
 
+test('which kind of coat it is can be changed, and follows the type', async () => {
+  const { openEditor } = await import('../app/views/editor.js');
+  const coat = clothes.find(({ type }) => type === 'coat');
+  openEditor(coat.id);
+  assert.equal(find('edit-example').value, 'puffer');
+  find('edit-example').click();
+  button('Long coat', find('picker')).click();
+  await settle();
+  assert.equal(stored.items[coat.id].example, 'long-coat');
+  stored.items[coat.id].type = 'jeans';
+  tell('items');
+  assert.equal(find('edit-example'), undefined, 'there is one kind of jeans');
+  stored.items[coat.id].type = 'coat';
+  tell('items');
+  find('editor').close();
+  noMessage();
+});
+
 test('a checked photo keeps its clothes when the page is drawn again, and ideas are shown', async () => {
   body.querySelector('nav [data-tab=shop]').click();
   answer = { type: 'sweater', colour: 'black', goesWith: [1, 2, 3, 4, 5] };
