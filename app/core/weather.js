@@ -18,6 +18,9 @@ export function cleanWeather(raw) {
   };
 }
 
+// The same day for someone who feels the cold more than most, or less with a number below zero.
+export const asFelt = (weather, feelsCold = 0) => ({ ...weather, minC: weather.minC - feelsCold, maxC: weather.maxC - feelsCold });
+
 // Used when there is no forecast, so outfits still make sense for the time of year.
 export const TYPICAL = {
   winter: { minC: -2, maxC: 5, rainChance: 30, sky: 'cloud' },

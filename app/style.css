@@ -152,6 +152,7 @@ img.cut{object-fit:contain!important;border-radius:0!important;background:none!i
 .choices{display:flex;gap:10px;margin-bottom:16px}
 .lay{position:relative;height:min(79vw,350px);max-width:400px;margin:18px auto 0}
 /* Leaves room for the buttons under it on a phone, so they show without scrolling. */
+.segments~.stage .lay:has(+.actions){height:clamp(220px,100dvh - 514px,min(79vw,350px))!important}
 .lay:has(+.actions){height:clamp(220px,100dvh - 454px,min(79vw,350px))}
 .piece{min-height:0;padding:0;border-radius:12px;background:none}
 .lay .piece{position:absolute}
@@ -256,3 +257,27 @@ dialog .actions{margin-bottom:20px}
 .group>.danger:not(.row){color:var(--bad)}
 .card>.text{margin-left:-4px}
 .problem{position:sticky;top:74px;z-index:1;margin:0 0 16px;padding:12px 18px;border-radius:18px;background:light-dark(#ffe5e5,#4a2020);color:light-dark(#a30010,#ffb3ae);font-size:15px;font-weight:600}
+/* Extras around the outfit */
+.plans{flex:none;width:44px;min-height:44px;padding:0;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+.plans svg{width:21px;height:21px}
+.wish{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-6px 0 10px;padding:0 4px;font-size:15px}
+.wish .text{flex:none}
+.iron{margin-top:14px;font-weight:600}
+.extra{display:flex;flex-wrap:wrap;justify-content:center;gap:0 22px;margin-top:8px}
+.extra .button:has(input[type=file]){margin:0}
+.extra .button{background:none;box-shadow:none;font-size:15px}
+#question .actions>*{flex:1 1 auto;padding:0 14px;white-space:nowrap}
+.strip{display:flex;gap:8px;margin-top:12px}
+.strip>*{flex:1;height:76px;max-width:76px;object-fit:cover;border-radius:10px}
+.day .lay{height:230px;max-width:300px}
+.day .actions>.text{flex:none;margin-left:auto}
+.day>.small{margin-top:12px}
+.note.top{margin-top:4px;margin-bottom:14px}
+.compact :is(.extra,.wish,.iron){display:none}
+#check-outfits{margin:0 -16px;padding:22px 0;text-align:center}
+.looks{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:14px;padding:0 20px;scrollbar-width:none}
+.looks .card{flex:0 0 min(78%,320px);margin:0;scroll-snap-align:center;background:var(--stage)}
+.looks .lay{height:260px;margin-top:0}
+dialog .frame .lay :is(img,.blank){height:100%}
+dialog .frame .collage :is(img,.blank){height:auto}
+.group>button+label.row{border-top:.5px solid var(--line)}

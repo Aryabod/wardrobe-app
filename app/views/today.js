@@ -1,26 +1,27 @@
-import { $, h, capital, picture, problem, run, titleOf } from '../ui.js';
-import { bar, choice, fill } from '../sheets.js';
+import { $, compact, h, capital, openTab, problem, run, segments, titleOf } from '../ui.js';
+import { bar, choice, fill, openForm } from '../sheets.js';
 import { icon } from '../icons.js';
 import { state, cleanItems, laundryItems, typedItems } from '../store.js';
-import { choicesFor, choose, hasNewClothes, isClosest, lookUpWeather, lowNow, optionFor, reject, saveWears, savedWeather, suggest, swap, todayPlan, undoWear, unsavedWears, wearOutfit, weatherNow, wornFor } from '../stylist.js';
+import { banPair, baseOf, choicesFor, choose, hasNewClothes, isAhead, isClosest, isNewDay, isOldForecast, likelyClothes, lookAhead, lookUpWeather, lowNow, optionFor, question, reject, saveWears, savedWeather, startDay, suggest, swap, todayPlan, undoWear, unsavedWears, wearOutfit, weatherNow, wornFor } from '../stylist.js';
 import { TYPES } from '../core/vocabulary.js';
-import { isCutOut } from '../core/examples.js';
-import { inOrder, layOut } from '../core/outfits.js';
+import { inOrder } from '../core/outfits.js';
+import { isCreased } from '../core/ironing.js';
 import { localDate } from '../core/dates.js';
 import { PHOTO_TIP, pickClothes, tileContent, updateTile } from './items.js';
 import { openEditor } from './editor.js';
+import { mirrorButton } from './looks.js';
+import { outfitPicture, tickClothes } from './outfit.js';
+import { questionView } from './question.js';
 
-export const compact = () => location.hash === '#widget';
-const openTab = (name) => {
-  // The compact view only has today's outfit.
-  if (compact()) location.hash = '';
-  document.querySelector(`nav [data-tab=${name}]`).click();
-};
+// From this hour there is a button for tomorrow.
+const EVENING = 16;
 
 let busy = '';
 let weatherProblem = '';
 let outfitProblem = '';
 let saving = false;
+// The outfit that was turned down last, to say which two pieces clashed.
+let turnedDown = null;
 // Each lookup runs by itself once. After a failure it waits for a tap.
 const tried = new Set();
 const once = (key) => !tried.has(key) && Boolean(tried.add(key));
@@ -39,7 +40,7 @@ async function work(name, action, onProblem) {
   prepare();
 }
 
-const weatherKey = () => `${localDate()} ${state.settings.city}`;
+const weatherKey = () => `${todayPlan().date} ${state.settings.city}`;
 const findWeather = () => {
   const key = weatherKey();
   return work('weather', async () => {
@@ -48,7 +49,7 @@ const findWeather = () => {
     tried.delete(key);
   }, (text) => { weatherProblem = text; });
 };
-const outfitKey = (plan = todayPlan()) => JSON.stringify([plan.date, plan.occasion, plan.style, plan.looks, weatherNow(), cleanItems().map((item) => item.id)]);
+const outfitKey = (plan = todayPlan()) => JSON.stringify([plan.date, plan.occasion, plan.style, plan.note, plan.base, plan.looks, weatherNow(), cleanItems().map((item) => item.id)]);
 const needsOutfit = (plan) => !wornFor(plan) && (!optionFor(plan) || hasNewClothes(plan));
 const findOutfit = () => {
   const key = outfitKey();
@@ -63,6 +64,7 @@ const findOutfit = () => {
 export function prepare() {
   // Of two open devices, only the one in use asks.
   if (!state.ready || document.hidden || busy || $('today').hidden) return;
+  if (isNewDay() && once(`day ${localDate()}`)) return work('day', startDay, () => {});
   const { city } = state.settings;
   if (city && !savedWeather() && once(weatherKey())) return findWeather();
   if (!typedItems().length || state.adding) return;
@@ -86,26 +88,8 @@ function weatherView() {
     h('div', {}, h('p', { textContent: line }), details && h('p', { className: 'soft', textContent: details })),
     !weather.typical && weather.source && h('a', { className: 'small', href: weather.source, target: '_blank', rel: 'noopener', textContent: 'Source' }),
     !city && h('button', { className: 'text small', textContent: 'Set city', onclick: () => $('settings').showModal() }),
-    city && weather.typical && !busy && h('button', { className: 'text small', textContent: 'Try again', onclick: findWeather }));
-}
-
-// Lays the pieces out as an outfit when all of them are cut out, and as a grid of photos otherwise.
-function outfitPicture(items, onpick) {
-  const pieces = items.map((item) => h('button', { className: 'piece', ariaLabel: titleOf(item), onclick: () => onpick(item) }, picture(item)));
-  if (items.every(isCutOut)) {
-    layOut(items).forEach((spot, i) => {
-      ['left', 'top', 'width', 'height'].forEach((side, n) => { pieces[i].style[side] = `${spot[n]}%`; });
-    });
-    return h('div', { className: 'lay' }, ...pieces);
-  }
-  const rest = items.length - 2;
-  const small = rest % 3 === 0 || rest > 4 ? 2 : 3;
-  pieces.forEach((el, i) => {
-    const span = i < 2 ? (items.length === 1 ? 6 : 3) : rest === 1 ? 6 : small;
-    el.style.setProperty('--span', span);
-    if (span === 6 && items.length > 1) el.style.setProperty('--shape', '2');
-  });
-  return h('div', { className: 'collage' }, ...pieces);
+    city && weather.typical && !busy && h('button', { className: 'text small', textContent: 'Try again', onclick: findWeather }),
+    isOldForecast() && !busy && h('button', { className: 'text small', textContent: 'Update', onclick: findWeather }));
 }
 
 function openSwap(option, piece) {
@@ -139,7 +123,22 @@ function outfitCard(plan, option, worn) {
   const items = inOrder(option.ids.map((id) => state.items.find((item) => item.id === id)).filter((item) => TYPES[item?.type]));
   const fixed = worn || compact();
   const wear = h('button', { className: 'primary', onclick: () => save(wear, () => wearOutfit(option)) }, 'Wear this');
-  const next = h('button', { onclick: () => run(next, () => reject(option)) }, 'Not this');
+  const next = h('button', { onclick: () => run(next, async () => {
+    const before = turnedDown;
+    turnedDown = option.ids;
+    await reject(option).catch((e) => { turnedDown = before; throw e; });
+  }) }, 'Not this');
+  const other = h('button', { className: 'text small', textContent: 'I’m wearing something else', onclick: () => tickClothes({
+    title: 'What you’re wearing', note: 'Tick everything you have on.', items: likelyClothes(),
+    onpicked: (ids) => save(other, () => wearOutfit({ ids, title: 'Your outfit', why: '', tip: '', own: true })),
+  }) });
+  const clashed = turnedDown && typedItems().filter(({ id }) => turnedDown.includes(id));
+  const clash = h('button', { className: 'text small', textContent: 'Did two pieces clash?', onclick: () => tickClothes({
+    title: 'Never together', note: 'Tick the two pieces you never want to see together. You can undo this in Settings.', items: clashed, count: 2,
+    onpicked: (pair) => run(clash, async () => { await banPair(...pair); turnedDown = null; renderToday(); }),
+  }) });
+  const creased = worn ? [] : items.filter((item) => isCreased(item, plan.date));
+  const base = baseOf(plan);
   const undo = h('button', { className: 'text small', textContent: 'Undo', onclick: () => save(undo, () => undoWear(option)) });
   const left = worn && !saving ? unsavedWears(option) : [];
   const again = h('button', { className: 'text small', textContent: 'Save again', onclick: () => save(again, () => saveWears(left)) });
@@ -148,12 +147,16 @@ function outfitCard(plan, option, worn) {
     left.length > 0 && h('div', { className: 'head' }, h('p', { className: 'soft small', textContent: `Wears not saved yet: ${left.length}` }), again),
     h('h2', { textContent: option.title }),
     outfitPicture(items, (item) => (fixed ? openEditor(item.id) : openSwap(option, item))),
-    !worn && h('div', { className: 'actions' }, wear, next),
+    !worn && h('div', { className: 'actions' }, !isAhead() && wear, next),
+    creased.length > 0 && h('p', { className: 'small iron', textContent: `Iron first: ${creased.map(titleOf).join(', ')}` }),
     h('p', { className: 'soft why', textContent: option.why }),
-    !worn && isClosest(plan, option) && h('p', { className: 'soft small hint', textContent: `Closest match: nothing clean really suits “${capital(plan.style)}” and “${capital(plan.occasion)}” today.` }),
+    base && !base.suits && !worn && h('p', { className: 'soft small hint', textContent: `${titleOf(base.item)} does not really suit “${capital(plan.style)}” and “${capital(plan.occasion)}”${isAhead() ? '' : ' today'}.` }),
+    !worn && (!base || base.suits) && isClosest(plan, option) && h('p', { className: 'soft small hint', textContent: `Closest match: nothing clean really suits “${capital(plan.style)}” and “${capital(plan.occasion)}”${isAhead() ? ' tomorrow' : ' today'}.` }),
     !fixed && h('p', { className: 'soft small hint', textContent: 'Tap a piece to swap only that one.' }),
+    isAhead() && h('p', { className: 'soft small hint', textContent: 'This will be ready when you open the app tomorrow.' }),
+    !compact() && h('div', { className: 'extra' }, !worn && !isAhead() && other, !worn && clashed?.length > 1 && clash, !isAhead() && mirrorButton(option)),
     option.tip && h('p', { className: 'tip' }, icon('today'), h('span', { textContent: option.tip })),
-    option.plain && h('p', { className: 'soft small hint', textContent: `Picked without styling advice. ${option.issue ? problem(option.issue) : ''}`.trim() }),
+    option.plain && h('p', { className: 'soft small hint', textContent: `Picked without styling advice${plan.note ? ' and without your plans' : ''}. ${option.issue ? problem(option.issue) : ''}`.trim() }),
     option.plain && !fixed && !busy && h('button', { className: 'text small', textContent: 'Ask again', onclick: findOutfit }));
 }
 
@@ -214,20 +217,50 @@ function menu(key, title, values, current) {
   return el;
 }
 
+// What he is going to do that day, in his own words.
+function openPlans(plan) {
+  const text = h('input', { type: 'text', id: 'plans', maxLength: 120, autocomplete: 'off', enterKeyHint: 'done', value: plan.note ?? '', placeholder: 'Dinner, then a walk by the water' });
+  openForm({
+    title: isAhead() ? 'Plans for tomorrow' : 'Plans for today',
+    content: [h('p', { className: 'note top', textContent: 'The outfit is picked for what you are going to do.' }),
+      h('label', { className: 'field' }, h('span', { textContent: 'What are you doing?' }), h('span', { className: 'box' }, text))],
+    onsave: () => choose({ note: text.value.trim().replace(/[\s<>]+/g, ' ') || null }),
+  });
+}
+
+// Something that was asked for this outfit, with a button to take it back.
+function wish(text, key) {
+  const el = h('button', { className: 'text', ariaLabel: `Remove: ${text}`, textContent: 'Remove', onclick: () => run(el, () => choose({ [key]: null })) });
+  return h('div', { className: 'wish' }, h('span', { textContent: text }), el);
+}
+
+const daySwitch = () => segments('day', 'Day', ['today', 'tomorrow'], (value) => {
+  lookAhead(value === 'tomorrow');
+  // Draws the title too.
+  openTab('today');
+}, isAhead() ? 'tomorrow' : 'today');
+
 let shown = '';
 
 export function renderToday() {
   const plan = todayPlan();
+  const evening = isAhead() || new Date().getHours() >= EVENING;
+  const base = baseOf(plan);
   // Redrawn only when something changed, so photos do not flicker and focus stays put.
-  const now = JSON.stringify([compact(), state.ready, state.items, state.settings, state.daily.weather, plan, busy, saving, state.adding, weatherProblem, outfitProblem]);
+  const now = JSON.stringify([compact(), state.ready, state.items, state.settings, state.daily.weather, state.daily.weatherTomorrow, evening, turnedDown, state.ready && question(), plan, busy, saving, state.adding, weatherProblem, outfitProblem]);
   if (now === shown) return;
   shown = now;
   const { occasions, styles } = state.settings;
   $('today').replaceChildren(...[
+    !compact() && evening && daySwitch(),
+    !compact() && state.ready && questionView(),
     weatherView(),
     h('div', { className: 'choices' },
       menu('occasion', 'Occasion', Object.keys(occasions), plan.occasion),
-      menu('style', 'Style', styles, plan.style)),
+      menu('style', 'Style', styles, plan.style),
+      h('button', { className: 'plans', ariaLabel: 'Plans', onclick: () => openPlans(plan) }, icon('plans'))),
+    plan.note && wish(plan.note, 'note'),
+    base && wish(`Built around: ${titleOf(base.item)}`, 'base'),
     outfitView(plan),
     state.ready && washSoon(),
     compact() && h('button', { textContent: 'Open the full app', onclick: () => { location.hash = ''; } }),

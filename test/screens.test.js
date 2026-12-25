@@ -13,6 +13,7 @@ const clothes = [
 const stored = {
   items: Object.fromEntries(clothes.map(({ id, ...data }) => [id, data])),
   lookbook: { l1: { photo: 'p3', addedAt: '2026-01-01' } },
+  diary: {},
   daily: { weather: { date: localDate(), city: 'Oslo', minC: 13, maxC: 16, rainChance: 20, summary: 'Cloudy', sky: 'cloudy' } },
   settings: { main: { city: 'Oslo' } },
 };
@@ -180,5 +181,194 @@ test('described clothes are checked first and then added', async () => {
   const added = Object.values(stored.items).find(({ name }) => name === 'Club third jersey');
   assert.deepEqual([added?.colour, added?.colour2, added?.pattern], ['green', 'white', 'hoops']);
   assert.equal(find('form').open, false);
+  noMessage();
+});
+
+// Ticks clothes in the sheet that is open and saves it.
+async function tick(...ids) {
+  for (const box of find('form').querySelectorAll('input.pick')) box.checked = ids.includes(box.value);
+  find('form').querySelector('form').onsubmit({ preventDefault() {} });
+  await settle();
+}
+const openTab = (tab) => body.querySelector(`nav [data-tab=${tab}]`).click();
+const by = (type) => clothes.find((one) => one.type === type);
+const formProblem = () => find('form').querySelector('.problem').textContent;
+
+test('clothes that clash are marked after "Not this", and taken back in Settings', async () => {
+  openTab('today');
+  const plan = await import('../app/stylist.js');
+  await plan.choose({ occasion: 'daily', style: 'casual', looks: {} });
+  await settle();
+  const turned = plan.optionFor(plan.todayPlan()).ids;
+  await button('Not this').click();
+  await settle();
+  button('Did two pieces clash?').click();
+  await tick(turned[0]);
+  assert.match(formProblem(), /Tick 2 pieces/);
+  await tick(turned[0], turned[1]);
+  assert.equal(button('Did two pieces clash?'), undefined);
+  assert.ok(Object.values(stored.items).some(({ never }) => never?.length));
+  const remove = button('Remove', find('settings').querySelectorAll('li').find((el) => el.textContent.includes(' + ')));
+  await remove.click();
+  await remove.click();
+  await settle();
+  assert.ok(!Object.values(stored.items).some(({ never }) => never?.length));
+  noMessage();
+});
+
+test('something else can be logged as worn, is in the diary, and can be worn again', async () => {
+  openTab('today');
+  const ids = [by('shirt').id, by('jeans').id];
+  button('I’m wearing something else').click();
+  await tick();
+  assert.match(formProblem(), /at least one/);
+  await tick(...ids);
+  assert.match(find('today').textContent, /Wearing today/);
+  openTab('items');
+  find('items').querySelectorAll('input[name=items-part]').find(({ value }) => value === 'diary').onchange();
+  assert.equal(find('days').querySelectorAll('.piece').length, 2);
+  assert.match(find('days').textContent, /Not clean or not here: .*button-up/);
+  assert.equal(button('Wear again', find('days')), undefined);
+  openTab('today');
+  await button('Undo').click();
+  await settle();
+  openTab('items');
+  assert.equal(find('days').querySelectorAll('.piece').length, 0);
+  stored.diary['2026-01-02'] = { outfits: { 'daily|casual': { ids, occasion: 'daily', style: 'casual', title: '' } } };
+  tell('diary');
+  openTab('items');
+  await settle();
+  await button('Wear again', find('days')).click();
+  await settle();
+  assert.match(find('today').textContent, /Worn before/);
+  openTab('items');
+  const forget = button('Remove', find('days'));
+  await forget.click();
+  await forget.click();
+  await settle();
+  assert.equal(find('no-diary').hidden, false);
+  noMessage();
+});
+
+test('a piece can be built around, put in the laundry and marked as not here', async () => {
+  const { openEditor } = await import('../app/views/editor.js');
+  const jeans = by('jeans');
+  openEditor(jeans.id);
+  await find('edit-around').click();
+  await settle();
+  assert.equal(find('editor').open, false);
+  assert.match(find('today').textContent, /Built around:.*jeans/i);
+  await button('Remove', find('today')).click();
+  await settle();
+  assert.doesNotMatch(find('today').textContent, /Built around/);
+  openEditor(jeans.id);
+  await find('edit-dirty').click();
+  await settle();
+  assert.deepEqual([find('edit-dirty').hidden, find('edit-around').hidden], [true, true]);
+  openTab('care');
+  assert.match(find('laundry-list').textContent, /jeans/i);
+  stored.items[jeans.id].wears = 0;
+  tell('items');
+  const away = find('edit-away');
+  away.checked = true;
+  await away.onchange({ target: away });
+  await settle();
+  find('editor').close();
+  openTab('items');
+  assert.match(find('filters').textContent, /Not here: 1/);
+  button('Not here: 1', find('filters')).click();
+  assert.equal(find('clothes').querySelectorAll('.tile').length, 1);
+  stored.items[jeans.id].away = false;
+  tell('items');
+  assert.ok(find('clothes').querySelectorAll('.tile').length > 5, 'with nothing away, all clothes are shown again');
+  noMessage();
+});
+
+test('ironed clothes leave the list', async () => {
+  stored.items[by('shirt').id] = { ...stored.items[by('shirt').id], wears: 0, creased: true };
+  tell('items');
+  openTab('care');
+  assert.equal(find('iron-list').children.length, 1);
+  assert.equal(find('iron-selected').disabled, true);
+  find('iron-all').click();
+  assert.equal(find('iron-selected').textContent, 'Mark 1 ironed');
+  await find('iron-selected').click();
+  await settle();
+  assert.deepEqual([find('iron-list').children.length, find('no-ironing').hidden], [0, false]);
+  noMessage();
+});
+
+test('plans are typed in a sheet and shown until they are removed', async () => {
+  openTab('today');
+  body.querySelector('.plans').click();
+  find('plans').value = '  dinner,  then <b>a walk ';
+  await tick();
+  assert.match(find('today').querySelector('.wish').textContent, /dinner, then b a walk/);
+  await button('Remove', find('today')).click();
+  await settle();
+  assert.equal(find('today').querySelector('.wish'), null);
+  noMessage();
+});
+
+test('a look is copied, and the mirror gives one change', async () => {
+  const photo = async (id) => {
+    find(id).files = [new Blob(['x'])];
+    find(id).onchange();
+    await settle();
+  };
+  openTab('items');
+  answer = { items: [1, 4], possible: true, different: ['yours is black'], missing: ['a camel coat'] };
+  await photo('copy-photo');
+  assert.match(find('picker').textContent, /Your version.*yours is black.*a camel coat/s);
+  answer = { items: [], possible: false, missing: ['a suit'] };
+  await photo('copy-photo');
+  assert.match(find('picker').textContent, /Not with these clothes.*a suit/s);
+  find('picker').close();
+  openTab('today');
+  answer = { seen: true, good: 'x', change: 'Tuck in the shirt.' };
+  await photo('mirror-photo');
+  assert.match(find('picker').textContent, /One change.*Tuck in the shirt/s);
+  await button('Add to lookbook', find('picker')).click();
+  await settle();
+  assert.equal(Object.keys(stored.lookbook).length, 2);
+});
+
+test('every question about yesterday can be answered', async () => {
+  const { localDate: now, addDays } = await import('../app/core/dates.js');
+  const yesterday = addDays(now(), -1);
+  const ask = async (diary, lastWorn) => {
+    stored.diary = diary;
+    for (const one of Object.values(stored.items)) one.lastWorn = null;
+    stored.items[by('sneakers').id].lastWorn = lastWorn;
+    stored.daily.today = { ...stored.daily.today, asked: false, last: null };
+    for (const name of ['diary', 'items', 'daily']) tell(name);
+    openTab('today');
+    await settle();
+    return find('question');
+  };
+  const cold = { ids: [by('jeans').id], minC: 0, maxC: 4, occasion: 'daily', style: 'casual' };
+  const felt = await ask({ [yesterday]: { outfits: { a: cold } } }, yesterday);
+  assert.match(felt.textContent, /warm enough/);
+  await button('Too cold', felt).click();
+  await settle();
+  assert.equal(stored.diary[yesterday].outfits.a.felt, 'cold');
+  assert.equal(find('question'), undefined);
+
+  await button('Choose', await ask({}, addDays(now(), -2))).click();
+  await tick(by('jeans').id);
+  assert.equal(stored.items[by('jeans').id].lastWorn, yesterday);
+  assert.equal(find('question'), undefined);
+
+  const away = await ask({}, addDays(now(), -20));
+  assert.match(away.textContent, /a while/);
+  await button('Choose', away).click();
+  await tick(by('sweater').id);
+  openTab('care');
+  assert.match(find('laundry-list').textContent, /sweater/i);
+  assert.equal(find('question'), undefined);
+
+  await button('Skip', await ask({}, addDays(now(), -2))).click();
+  await settle();
+  assert.equal(find('question'), undefined);
   noMessage();
 });

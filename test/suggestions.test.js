@@ -133,3 +133,10 @@ test('an outfit with a type that was corrected later is not shown', () => {
   const look = { options: [{ ids: [tee.id, jeans.id] }], rejected: [] };
   assert.equal(currentOption(look, [{ ...tee, type: 'trousers' }, jeans]), undefined);
 });
+
+test('his own mix stays his own when a piece is swapped', () => {
+  const [tee, shirt, jeans, trousers] = ['t-shirt', 'shirt', 'jeans', 'trousers'].map((type) => item(type));
+  const option = { ids: [tee.id, shirt.id, jeans.id], own: true };
+  const look = swapPiece({ options: [option], rejected: [] }, option, jeans, trousers, {});
+  assert.deepEqual(currentOption(look, [tee, shirt, jeans, trousers])?.ids, [tee.id, shirt.id, trousers.id]);
+});

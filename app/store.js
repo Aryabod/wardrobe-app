@@ -3,15 +3,16 @@ import { cutOut } from './cutout.js';
 import { cleanTags } from './core/tags.js';
 import { pickedExample } from './core/examples.js';
 import { localDate } from './core/dates.js';
-import { inLaundry, rewear, wear, wash, wearLimit } from './core/laundry.js';
+import { inLaundry, iron, rewear, soil, wear, wash, wearLimit } from './core/laundry.js';
 import { DEFAULT_SETTINGS, TYPES } from './core/vocabulary.js';
 import { TAG_PROMPT } from './prompts.js';
 
 const SETTINGS = 'settings/main';
 const itemPath = (id) => `items/${id}`;
 
-// daily holds today's outfits and what was worn, and results that can be made again: weather, the reminder and shopping ideas.
-export const state = { items: [], lookbook: [], daily: {}, settings: DEFAULT_SETTINGS, ready: false, adding: false };
+// daily holds the outfits of today and tomorrow, and results that can be made again: weather, the reminder and shopping ideas.
+// diary holds what was worn, one row for each day.
+export const state = { items: [], lookbook: [], diary: [], daily: {}, settings: DEFAULT_SETTINGS, ready: false, adding: false };
 
 let changed = () => {};
 
@@ -23,14 +24,14 @@ export function setAdding(adding) {
 
 export async function start(onChange, onError) {
   changed = onChange;
-  const waiting = new Set(['items', 'lookbook', 'daily', 'settings']);
+  const waiting = new Set(['items', 'lookbook', 'diary', 'daily', 'settings']);
   const heard = (name, snap) => {
     if (!snap.metadata.fromCache) waiting.delete(name);
     state.ready = !waiting.size;
     onChange();
   };
   const rows = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
-  for (const name of ['items', 'lookbook']) {
+  for (const name of ['items', 'lookbook', 'diary']) {
     (await platform.collection(name)).onSnapshot((snap) => {
       state[name] = rows(snap);
       // Items saved with a type the app no longer has ask for a new one.
@@ -94,7 +95,12 @@ export async function changeDaily(name, edit) {
   state.daily = { ...state.daily, [name]: data };
 }
 
-export const wearItem = (id) => changeItem(id, (item) => wear(item, localDate()));
+// date: the day the outfits were worn.
+export const changeDiary = (date, edit) => change(`diary/${date}`, (day) => ({ outfits: edit(day.outfits ?? {}) }), { create: true });
+// From a backup. What is here already stays.
+export const addDay = ({ id, data }) => changeDiary(id, (here) => ({ ...data.outfits, ...here }));
+
+export const wearItem = (id, date = localDate()) => changeItem(id, (item) => wear(item, date, localDate()));
 
 // Works through a list a few at a time and returns how many failed.
 export async function inBatches(list, action, size = 5) {
@@ -108,6 +114,9 @@ export async function inBatches(list, action, size = 5) {
 
 export const rewearItems = (ids) => inBatches(ids, (id) => changeItem(id, (item) => rewear(item, state.settings.limits)));
 export const washItems = (ids) => inBatches(ids, (id) => changeItem(id, (item) => wash(item, localDate())));
+
+export const ironItems = (ids) => inBatches(ids, (id) => changeItem(id, iron));
+export const soilItems = (ids) => inBatches(ids, (id) => changeItem(id, (item) => soil(item, state.settings.limits)));
 
 // Adding many photos at once passes the limit of about 30 questions a minute.
 const TAG_WAITS = [15, 30, 30];
@@ -233,7 +242,9 @@ export const fillSettings = (settings) => change(SETTINGS, (stored) => ({
 
 // Items without a type cannot be used by the core logic yet.
 export const typedItems = () => state.items.filter((item) => item.type);
-export const laundryItems = () => typedItems().filter((item) => inLaundry(item, state.settings.limits));
+// Without what is lent out, stored or somewhere else.
+export const hereItems = () => typedItems().filter((item) => !item.away);
+export const laundryItems = () => hereItems().filter((item) => inLaundry(item, state.settings.limits));
 // Everything worn since its last wash, also what has not reached its limit.
-export const wornItems = () => typedItems().filter((item) => item.wears > 0 && wearLimit(item, state.settings.limits) !== null);
-export const cleanItems = () => typedItems().filter((item) => !inLaundry(item, state.settings.limits));
+export const wornItems = () => hereItems().filter((item) => item.wears > 0 && wearLimit(item, state.settings.limits) !== null);
+export const cleanItems = () => hereItems().filter((item) => !inLaundry(item, state.settings.limits));

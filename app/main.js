@@ -1,9 +1,10 @@
-import { $, h, problem } from './ui.js';
+import { $, compact, dayName, h, problem } from './ui.js';
 import { icon } from './icons.js';
 import { state, start, laundryItems } from './store.js';
 import { toIron } from './reminder.js';
+import { isAhead, lookAhead, todayPlan } from './stylist.js';
 import { setupSheet } from './sheets.js';
-import { compact, prepare, renderToday } from './views/today.js';
+import { prepare, renderToday } from './views/today.js';
 import { setupItems, renderItems } from './views/items.js';
 import { setupEditor, renderEditor } from './views/editor.js';
 import { setupCare, renderCare, keepReminder } from './views/care.js';
@@ -12,7 +13,7 @@ import { setupSettings, renderSettings } from './views/settings.js';
 
 const count = (n) => `${n} ${n === 1 ? 'item' : 'items'}`;
 const TABS = {
-  today: { title: 'Today', render: renderToday, summary: () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) },
+  today: { title: 'Today', render: renderToday, summary: () => dayName(todayPlan().date) },
   items: { title: 'Wardrobe', render: renderItems, summary: () => count(state.items.length) },
   care: { title: 'Care', render: renderCare, summary: () => `${laundryItems().length} to wash, ${toIron().length} to iron` },
   shop: { title: 'Shop', render: renderShop, summary: () => 'Before you buy' },
@@ -24,13 +25,15 @@ let trouble = '';
 function render() {
   const shown = compact() ? 'today' : tab;
   document.body.classList.toggle('compact', compact());
+  // The compact view is always about today.
+  if (compact()) lookAhead(false);
   for (const name of Object.keys(TABS)) $(name).hidden = name !== shown;
   for (const button of document.querySelectorAll('nav button')) {
     if (button.dataset.tab === shown) button.ariaCurrent = 'page';
     else button.removeAttribute('aria-current');
   }
   $('add').hidden = shown !== 'items';
-  $('title').textContent = TABS[shown].title;
+  $('title').textContent = shown === 'today' && isAhead() ? 'Tomorrow' : TABS[shown].title;
   $('summary').textContent = trouble || (state.ready ? TABS[shown].summary() : 'Loading your wardrobe…');
   $('care-count').textContent = laundryItems().length || '';
   TABS[shown].render();

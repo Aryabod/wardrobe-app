@@ -125,6 +125,8 @@ export const DEFAULT_SETTINGS = {
   budgets: [{ name: 'low', max: 30 }, { name: 'medium', max: 80 }, { name: 'high', max: 200 }],
   // Wear limits that differ from TYPES, by type.
   limits: {},
+  // How many degrees colder a day feels to him than to most.
+  feelsCold: 0,
   // Written from the lookbook photos.
   styleNotes: '',
 };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wearLimit, inLaundry, wear, wash } from '../app/core/laundry.js';
+import { wearLimit, inLaundry, iron, rewear, soil, unwear, wear, wash } from '../app/core/laundry.js';
 import { ironingList } from '../app/core/ironing.js';
 import { localDate, addDays, daysBetween, nextSaturday, season } from '../app/core/dates.js';
 import { TYPES } from '../app/core/vocabulary.js';
@@ -79,4 +79,54 @@ test('just after midnight it is already the new day', () => {
 test('the ironing list follows your own wear limits', () => {
   const shirt = item('shirt', { needsIroning: true, washedOn: '2026-12-21', wears: 1 });
   assert.deepEqual([ironingList([shirt], '2026-12-22', { shirt: 3 }), ironingList([shirt], '2026-12-22')], [[shirt], []]);
+});
+
+test('washed clothes stay on the ironing list until they are ironed or worn', () => {
+  const shirt = wash(item('shirt', { needsIroning: true, wears: 1 }), '2026-12-21');
+  const listed = (one, day) => ironingList([one], day).length === 1;
+  assert.deepEqual(['2026-12-22', '2026-12-26', '2026-12-27', '2027-03-01'].map((day) => listed(shirt, day)), [true, true, true, true]);
+  assert.equal(listed(iron(shirt), '2026-12-22'), false);
+  const worn = wear({ ...shirt, wearLimit: 3 }, '2026-12-23');
+  assert.equal(listed(worn, '2026-12-24'), false);
+  const { wears, totalWears = 0, lastWorn = null, washedOn, creased } = shirt;
+  assert.equal(listed(unwear(worn, { wears, totalWears, lastWorn, washedOn, creased }, '2026-12-23'), '2026-12-24'), true, 'Undo makes it creased again');
+  assert.equal(listed(wash(item('t-shirt'), '2026-12-21'), '2026-12-22'), false, 'a t-shirt is not ironed');
+});
+
+test('a wear logged a day later does not undo a wash in between', () => {
+  const shirt = item('shirt', { wears: 0, totalWears: 4, lastWorn: '2026-12-01', washedOn: '2026-12-02' });
+  const late = wear(shirt, '2026-12-20', '2026-12-21');
+  assert.deepEqual([late.wears, late.totalWears, late.lastWorn], [1, 5, '2026-12-20']);
+  const washed = wear({ ...shirt, washedOn: '2026-12-21' }, '2026-12-20', '2026-12-21');
+  assert.deepEqual([washed.wears, washed.totalWears, washed.lastWorn], [0, 5, '2026-12-20']);
+  const jeans = wear(item('jeans', { wears: 1, totalWears: 1, lastWorn: '2026-12-21' }), '2026-12-20', '2026-12-21');
+  assert.deepEqual([jeans.wears, jeans.lastWorn], [2, '2026-12-21'], 'already worn today');
+});
+
+test('a spill sends clothes to the laundry early', () => {
+  const jeans = soil(item('jeans', { wears: 1, totalWears: 5 }));
+  assert.deepEqual([inLaundry(jeans), jeans.totalWears], [true, 5]);
+  assert.equal(inLaundry(wash(jeans, '2026-12-21')), false);
+  assert.equal(inLaundry(rewear(jeans)), false);
+  assert.equal(inLaundry(soil(item('coat'))), false, 'coats are never washed');
+});
+
+test('Undo only takes back the wear of today', () => {
+  const before = { wears: 0, totalWears: 0, lastWorn: null, washedOn: null, creased: true };
+  const today = '2026-12-21';
+  const state = ({ wears, totalWears, lastWorn }) => [wears, totalWears, lastWorn];
+  const worn = wear(item('jeans', before), today);
+  assert.deepEqual(state(unwear(worn, before, today)), [0, 0, null]);
+  assert.deepEqual(state(unwear(wear(worn, '2026-12-20', today), before, today)), [1, 1, '2026-12-20'], 'yesterday was logged later');
+  assert.equal(inLaundry(unwear(soil(worn), before, today)), true, 'put in the laundry later');
+  const washed = item('jeans', { ...before, washedOn: '2026-12-20' });
+  assert.deepEqual(state(unwear(wear(wear(washed, today), '2026-12-20', today), washed, today)), [0, 1, '2026-12-20']);
+});
+
+test('logging yesterday again after a failure counts once, also for what was worn today', () => {
+  const jeans = wear(item('jeans'), '2026-12-21');
+  const once = wear(jeans, '2026-12-20', '2026-12-21');
+  assert.deepEqual([once.wears, once.totalWears], [2, 2]);
+  assert.equal(wear(once, '2026-12-20', '2026-12-21'), once);
+  assert.equal(wear(once, '2026-12-22').wears, 3);
 });

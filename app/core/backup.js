@@ -6,6 +6,7 @@ export const BACKUP_VERSION = 1;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[\w-]{1,100}$/;
+const isId = (value) => typeof value === 'string' && ID.test(value);
 const count = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
 const isLimit = (value) => value === null || count(value) > 0;
 const list = (value) => (Array.isArray(value) ? value : []);
@@ -24,6 +25,10 @@ function cleanItem(raw) {
   if (raw.pattern === undefined) delete item.pattern;
   if (isLimit(raw.wearLimit)) item.wearLimit = raw.wearLimit;
   if (raw.cut === false) item.cut = false;
+  if (typeof raw.creased === 'boolean') item.creased = raw.creased;
+  if (raw.away === true) item.away = true;
+  const never = list(raw.never).filter(isId);
+  if (never.length) item.never = never;
   if (webLink(raw.link)) item.link = raw.link;
   const example = pickedExample({ type: item.type, example: raw.example });
   if (example) item.example = example;
@@ -39,6 +44,7 @@ function cleanSettings(raw) {
   const budgets = list(raw?.budgets)
     .map((tier) => ({ name: text(tier?.name, 40), max: Number(tier?.max) }))
     .filter((tier) => tier.name && tier.max > 0);
+  if ([-3, -2, -1, 1, 2, 3].includes(raw?.feelsCold)) settings.feelsCold = raw.feelsCold;
   // Left out when empty, so the defaults apply.
   if (occasions.length) settings.occasions = Object.fromEntries(occasions);
   if (styles.length) settings.styles = styles;
@@ -47,6 +53,18 @@ function cleanSettings(raw) {
     Object.entries(raw?.limits ?? {}).filter(([type, limit]) => Object.hasOwn(TYPES, type) && isLimit(limit)),
   );
   return settings;
+}
+
+const FELT = ['cold', 'fine', 'warm'];
+function cleanDay(raw) {
+  const outfits = Object.entries(raw.outfits ?? {}).map(([key, outfit]) => {
+    const clean = { ids: list(outfit?.ids).filter(isId) };
+    for (const part of ['occasion', 'style', 'title']) clean[part] = text(outfit?.[part], 60);
+    if (Number.isFinite(outfit?.minC) && Number.isFinite(outfit?.maxC)) Object.assign(clean, { minC: outfit.minC, maxC: outfit.maxC });
+    if (FELT.includes(outfit?.felt)) clean.felt = outfit.felt;
+    return [text(key, 100), clean];
+  });
+  return { outfits: Object.fromEntries(outfits.filter(([key, { ids }]) => key && ids.length)) };
 }
 
 // Reads a backup file and keeps only what the app knows.
@@ -66,6 +84,7 @@ export function readBackup(json) {
     lookbook: entries(raw.lookbook).map((entry) => ({
       id: entry.id, data: { photo: text(entry.photo, 100) || null, addedAt: text(entry.addedAt, 40) },
     })),
+    diary: entries(raw.diary).filter(({ id }) => DATE.test(id)).map((entry) => ({ id: entry.id, data: cleanDay(entry) })),
     photos: raw.photos ?? {},
   };
 }

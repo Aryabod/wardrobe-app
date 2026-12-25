@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cleanTags } from '../app/core/tags.js';
 import { OCCASIONS } from '../app/core/vocabulary.js';
 import { weatherScore, formalityScore, seasonScore, recencyScore, rankItems, suitsDay } from '../app/core/scoring.js';
-import { dropClashes, completeOutfit, mainPieces, withoutRejected, suitable } from '../app/core/outfits.js';
+import { bannedPairs, dropClashes, completeOutfit, mainPieces, withoutRejected, suitable, suitableAround } from '../app/core/outfits.js';
 import { runningLow, wardrobeGaps } from '../app/core/gaps.js';
 import { item } from './helpers.js';
 
@@ -176,4 +176,68 @@ test('a sweater counts as a top and a suit as trousers', () => {
 test('a tag that is missing gets a value the scoring knows', () => {
   const { warmth, formality } = cleanTags({ type: 'shirt', warmth: 'cosy' });
   assert.deepEqual([warmth, formality], ['medium', 'casual']);
+});
+
+const FROST = { minC: 0, maxC: 5, rainChance: 0 };
+const typesOf = (outfit) => outfit.map(({ type }) => type).sort();
+
+test('below 8 degrees a shirt gets a warm layer, and only then', () => {
+  const clothes = ['shirt', 'jeans', 'sneakers', 'coat', 'sweater'].map((type) => item(type));
+  const [shirt, jeans] = clothes;
+  assert.deepEqual(typesOf(completeOutfit([shirt, jeans], clothes, FROST)), ['coat', 'jeans', 'shirt', 'sneakers', 'sweater']);
+  assert.deepEqual(typesOf(completeOutfit([shirt, jeans], clothes, { minC: 7, maxC: 11, rainChance: 0 })), ['coat', 'jeans', 'shirt', 'sneakers']);
+  const without = clothes.filter(({ type }) => type !== 'sweater');
+  assert.deepEqual(typesOf(completeOutfit([shirt, jeans], without, FROST)), ['coat', 'jeans', 'shirt', 'sneakers'], 'none is clean');
+});
+
+test('two pieces that were called a clash never meet again', () => {
+  const [tee, shirt, jeans, chinos] = ['t-shirt', 'shirt', 'jeans', 'trousers'].map((type) => item(type));
+  const banned = { ...tee, never: [jeans.id] };
+  const mild = { minC: 15, maxC: 20, rainChance: 0 };
+  const ids = (outfit) => outfit?.map(({ id }) => id);
+  assert.deepEqual(bannedPairs([banned, shirt, jeans]), [[banned, jeans]]);
+  assert.deepEqual(ids(completeOutfit([banned, jeans], [banned, shirt, jeans, chinos], mild)), [tee.id, chinos.id]);
+  assert.deepEqual(ids(completeOutfit([jeans, banned], [jeans, shirt, banned], mild)), [jeans.id, shirt.id], 'also the other way around');
+  assert.equal(completeOutfit([], [banned, jeans], mild), null, 'also with nothing else');
+});
+
+test('a fixed piece is always in the outfit', () => {
+  const [tee, shirt, jeans, chinos] = ['t-shirt', 'shirt', 'jeans', 'trousers'].map((type) => item(type));
+  const fixed = { ...shirt, fixed: true };
+  const outfit = completeOutfit([tee, jeans], [fixed, tee, jeans, chinos], { minC: 15, maxC: 20, rainChance: 0 });
+  assert.deepEqual(typesOf(outfit), ['jeans', 'shirt']);
+  const fixedTee = { ...tee, fixed: true };
+  assert.ok(completeOutfit([], [fixedTee, shirt, jeans], FROST).includes(fixedTee), 'also when long sleeves are warmer');
+});
+
+test('one piece keeps the style around it when something in that style goes with it', () => {
+  const smart = (type, more) => item(type, { formality: 'smart-casual', ...more });
+  const [coat, joggers] = [smart('coat', { example: 'long-coat', warmth: 'warm' }), item('joggers', { formality: 'very-casual' })];
+  const clothes = [coat, joggers, item('hoodie'), smart('sweater'), smart('trousers', { example: 'dress-trousers' }), item('sneakers'), smart('shoes', { example: 'dress-shoes' }), smart('shirt')];
+  const day = { weather: FROST, allowed: ['very-casual', 'casual', 'smart-casual'], today: '2027-01-10' };
+  const around = (base, style) => typesOf(completeOutfit([], suitableAround(base, clothes, { ...day, style }), FROST));
+  assert.ok(around(coat, 'sporty').includes('joggers'));
+  assert.ok(!around(coat, 'sporty').includes('sweater'));
+  assert.deepEqual(typesOf(suitableAround(clothes[4], clothes, { ...day, style: 'streetwear' })).filter((type) => ['hoodie', 'joggers'].includes(type)), [], 'no hoodie with dress trousers');
+  assert.deepEqual(around(joggers, 'elegant').filter((type) => ['shoes', 'shirt', 'sweater'].includes(type)), [], 'nothing elegant goes with joggers');
+});
+
+test('a sweater is never worn under a hoodie', () => {
+  const [hoodie, zip, jeans, tee] = [item('hoodie'), item('sweater', { example: 'quarter-zip' }), item('jeans'), item('t-shirt')];
+  assert.deepEqual(dropClashes([hoodie, zip, jeans, tee]), [hoodie, jeans, tee]);
+});
+
+test('ironed clothes come first, but a creased shirt still beats the wrong one', () => {
+  const day = { weather: { minC: 15, maxC: 20, rainChance: 0 }, allowed: ['smart-casual'], style: 'casual', today: '2027-04-10' };
+  const creased = item('shirt', { formality: 'smart-casual', needsIroning: true, creased: true });
+  const ironed = { ...creased, id: 'ironed', creased: false };
+  assert.deepEqual(rankItems([creased, ironed], day).map(({ id }) => id), ['ironed', creased.id]);
+  assert.equal(rankItems([item('tank-top', { formality: 'very-casual', warmth: 'light' }), creased], day)[0].id, creased.id);
+});
+
+test('a suit never goes under a blazer or vest, also when no other trousers are clean', () => {
+  for (const type of ['blazer', 'vest', 'cardigan']) {
+    const clothes = [item(type, { fixed: true }), item('shirt'), item('suit'), item('shoes')];
+    assert.ok(!types(completeOutfit([], clothes, mild))?.includes('suit'), type);
+  }
 });

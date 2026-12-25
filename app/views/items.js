@@ -8,6 +8,8 @@ import { TYPES } from '../core/vocabulary.js';
 import { inLaundry, wearLimit } from '../core/laundry.js';
 import { openEditor } from './editor.js';
 import { describeClothes } from './describe.js';
+import { diaryView, renderDiary } from './diary.js';
+import { copyCard } from './looks.js';
 
 const GROUPS = {
   'Needs a type': [undefined],
@@ -27,6 +29,7 @@ export const TYPE_GROUPS = Object.entries(GROUPS).filter(([, [slot]]) => slot).m
 
 export function wearText(item) {
   if (!item.type) return 'Choose a type';
+  if (item.away) return 'Not here';
   const limit = wearLimit(item, state.settings.limits);
   if (limit === null) return 'No washing';
   if (inLaundry(item, state.settings.limits)) return 'In laundry';
@@ -44,7 +47,7 @@ export function updateTile(el, item) {
 
 export function updateItemTile(el, item) {
   updateTile(el, item);
-  el.toggleAttribute('data-dirty', Boolean(item.type) && inLaundry(item, state.settings.limits));
+  el.toggleAttribute('data-dirty', Boolean(item.type) && (item.away === true || inLaundry(item, state.settings.limits)));
 }
 
 const createTile = (item) => h('button', { className: 'tile', onclick: () => openEditor(item.id) },
@@ -74,6 +77,7 @@ const untagged = () => state.items.filter((item) => !item.type);
 // Not tried yet. After a try, cut is a picture or false.
 const uncut = () => state.items.filter((item) => item.photo && item.cut === undefined);
 
+const AWAY = 'Not here';
 let part = 'clothes';
 let filter = null;
 let busy = false;
@@ -81,21 +85,25 @@ let busy = false;
 export const empty = (id, name, title, text) => h('div', { id, className: 'empty' }, icon(name), h('h2', { textContent: title }), h('p', { textContent: text }));
 
 export function renderItems() {
-  const clothes = part === 'clothes';
-  $('clothes').hidden = !clothes;
-  $('lookbook').hidden = clothes;
+  for (const id of ['clothes', 'lookbook', 'diary']) $(id).hidden = id !== part;
+  if (part === 'diary') renderDiary();
 
   const groups = Object.entries(GROUPS)
     .map(([id, slots]) => ({ id, items: newestFirst(state.items).filter((item) => slots.includes(TYPES[item.type]?.slot)) }))
     .filter((group) => group.items.length);
-  if (!groups.some((group) => group.id === filter)) filter = null;
-  $('filters').hidden = groups.length < 2;
-  renderList($('filters'), [{ id: 'All' }, ...groups], ({ id }) => h('button', {
+  const away = state.items.filter((item) => item.away).length;
+  if (filter === AWAY ? !away : !groups.some((group) => group.id === filter)) filter = null;
+  $('filters').hidden = groups.length < 2 && !away;
+  renderList($('filters'), [{ id: 'All' }, ...groups, ...(away ? [{ id: AWAY, count: away }] : [])], ({ id }) => h('button', {
     textContent: id, onclick: () => { filter = id === 'All' ? null : id; renderItems(); },
-  }), (el, { id }) => { el.ariaPressed = String(id === (filter ?? 'All')); });
+  }), (el, { id, count }) => {
+    if (count) el.textContent = `${id}: ${count}`;
+    el.ariaPressed = String(id === (filter ?? 'All'));
+  });
   renderList(
     $('item-groups'),
-    groups.filter((group) => !filter || group.id === filter),
+    filter === AWAY ? groups.map((group) => ({ ...group, items: group.items.filter((item) => item.away) })).filter((group) => group.items.length)
+      : groups.filter((group) => !filter || group.id === filter),
     ({ id }) => h('div', { className: 'shelf' }, h('h2', { textContent: id }), h('div', { className: 'grid' })),
     (el, group) => renderList(el.lastChild, group.items, createTile, updateItemTile),
   );
@@ -202,7 +210,7 @@ export function setupItems() {
     id: 'cut-uncut', onclick: () => run(cut, () => cutAll(uncut())),
   });
   $('items').append(
-    segments('items-part', 'Show', ['clothes', 'lookbook'], (value) => { part = value; renderItems(); }),
+    segments('items-part', 'Show', ['clothes', 'lookbook', 'diary'], (value) => { part = value; renderItems(); }),
     h('p', { id: 'progress', className: 'card', role: 'status' }),
     h('div', { id: 'report', role: 'alert' }),
     h('div', { id: 'clothes' },
@@ -211,7 +219,9 @@ export function setupItems() {
       cut,
       h('div', { id: 'item-groups' }),
       empty('no-items', 'items', 'Your wardrobe is empty', `Tap + and pick photos, one item in each, or describe your clothes. ${PHOTO_TIP}`)),
+    diaryView(),
     h('div', { id: 'lookbook' },
+      copyCard(),
       h('div', { id: 'style-card', className: 'card' },
         h('div', { className: 'head' }, h('h2', { textContent: 'Your style' }), describe),
         h('p', { id: 'style-notes' })),
@@ -219,11 +229,11 @@ export function setupItems() {
       empty('no-looks', 'today', 'Show how you dress', 'Tap + and add a few photos of outfits you like wearing. Suggestions will follow your style.')),
   );
   $('add').append(icon('plus'));
-  $('add').onclick = () => (part === 'clothes' ? pickClothes() : $('add-photos').click());
+  $('add').onclick = () => (part === 'lookbook' ? $('add-photos').click() : pickClothes());
   $('add-photos').onchange = ({ target }) => {
     const files = [...target.files];
     if (!files.length) return;
     target.value = '';
-    addPhotos(files, part === 'clothes' ? addClothes : addLooks);
+    addPhotos(files, part === 'lookbook' ? addLooks : addClothes);
   };
 }

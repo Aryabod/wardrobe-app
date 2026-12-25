@@ -15,13 +15,14 @@ export function h(tag, props = {}, ...children) {
 // What a picture shows: a stored photo, an example in the item's colour, or nothing.
 const shows = (item) => item.cut || item.photo || (exampleOf(item) ? [exampleOf(item), item.colour, item.colour2, item.pattern].join(' ') : '');
 
+// A piece that is not saved brings the address of its photo itself.
 // A photo, an example when there is no photo, or an empty frame when there is no example either.
 export function picture(item) {
   const { photo, cut } = item;
   const example = exampleOf(item);
   let el;
   // Lazy comes first: Safari starts loading as soon as the address is set.
-  if (cut || photo) el = h('img', { loading: 'lazy', src: photoUrl(cut || photo), className: cut ? 'cut' : '', alt: '' });
+  if (cut || photo) el = h('img', { loading: 'lazy', src: item.url ?? photoUrl(cut || photo), className: cut ? 'cut' : '', alt: '' });
   else if (example) {
     el = h('img', { className: 'cut', alt: '' });
     // Without the file the space stays empty, like a photo that does not load.
@@ -37,6 +38,14 @@ export function updatePicture(parent, item) {
   if (old.dataset.shows !== shows(item)) old.replaceWith(picture(item));
 }
 
+export const compact = () => location.hash === '#widget';
+export function openTab(name) {
+  // The compact view only has today's outfit.
+  if (compact()) location.hash = '';
+  document.querySelector(`nav [data-tab=${name}]`).click();
+}
+
+export const dayName = (date, weekday = 'long') => new Date(`${date}T12:00`).toLocaleDateString('en-GB', { weekday, day: 'numeric', month: 'long' });
 export const capital = (value) => value.charAt(0).toUpperCase() + value.slice(1);
 
 export const euro = (price) => `€${Number.isInteger(price) ? price : price.toFixed(2)}`;
@@ -90,9 +99,9 @@ export async function run(control, action) {
 }
 
 // A row of choices where one is always picked. onpick gets the value.
-export function segments(name, title, values, onpick) {
-  const inputs = values.map((value, i) => h('input', {
-    type: 'radio', name, value, checked: !i, onchange: () => onpick(value),
+export function segments(name, title, values, onpick, current = values[0]) {
+  const inputs = values.map((value) => h('input', {
+    type: 'radio', name, value, checked: value === current, onchange: () => onpick(value),
   }));
   return h('fieldset', { className: 'segments', ariaLabel: title },
     ...inputs.map((input) => h('label', {}, input, capital(input.value))));

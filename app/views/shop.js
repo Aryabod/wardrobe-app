@@ -2,7 +2,10 @@ import { $, capital, h, euro, renderList, run, segments, titleOf } from '../ui.j
 import { icon } from '../icons.js';
 import { state, typedItems } from '../store.js';
 import { checkPiece, findIdeas, gapsNow, savedIdeas } from '../stylist.js';
+import { cutOut } from '../cutout.js';
+import { inOrder } from '../core/outfits.js';
 import { itemTile, updateItemTile } from './items.js';
+import { outfitPicture } from './outfit.js';
 
 const TITLES = { top: 'Tops', bottom: 'Trousers', shoes: 'Shoes', 'outer layer': 'Jacket or coat' };
 
@@ -56,13 +59,30 @@ const shelf = (title, items) => items.length > 0 && h('div', { className: 'band'
   h('h2', { textContent: title }), h('div', { className: 'grid' }, ...items.map(itemTile)));
 
 let photoShown = '';
-function showCheck({ tags, picture, title, text, why, similar, goesWith }) {
+let cutShown = '';
+function showCheck({ tags, picture, title, text, why, similar, goesWith, outfits }) {
   URL.revokeObjectURL(photoShown);
   photoShown = URL.createObjectURL(picture);
   const photo = h('img', { src: photoShown, className: 'checked', alt: titleOf(tags) });
   $('check-result').replaceChildren(photo, h('p', {}, h('b', { className: 'verdict', textContent: title })),
     h('p', { textContent: text }), why && h('p', { className: 'soft', textContent: why }));
-  $('check-more').replaceChildren(...[shelf('Already yours', similar), shelf('Goes with', goesWith.slice(0, 6))].filter(Boolean));
+  const together = h('div', { id: 'check-outfits' });
+  $('check-more').replaceChildren(...[outfits.length > 0 && together, shelf('Already yours', similar), shelf('Goes with', goesWith.slice(0, 6))].filter(Boolean));
+}
+
+// The new piece with his own clothes. Without a clear cut-out its photo is shown as it is.
+async function showTogether({ tags, picture, outfits }) {
+  const place = $('check-outfits');
+  if (!place) return;
+  place.replaceChildren(h('p', { className: 'soft', role: 'status', textContent: 'Putting it with your clothes…' }));
+  const cut = await cutOut(picture).catch(() => null);
+  // Another photo can be checked by now.
+  if (!place.isConnected) return;
+  URL.revokeObjectURL(cutShown);
+  cutShown = cut ? URL.createObjectURL(cut) : '';
+  const piece = { ...tags, photo: 'new', cut: cut ? 'new' : false, url: cutShown || photoShown };
+  place.replaceChildren(h('h2', { textContent: 'With your clothes' }), h('div', { className: 'looks' }, ...outfits.map((outfit) => h('div', { className: 'card' },
+    outfitPicture(inOrder(outfit.map((item) => (item.fixed ? piece : item))))))));
 }
 
 function buyCheck() {
@@ -81,7 +101,10 @@ function buyCheck() {
         $('check-more').replaceChildren();
         status.textContent = 'Looking at your photo…';
         try {
-          showCheck(await checkPiece(picked));
+          const result = await checkPiece(picked);
+          showCheck(result);
+          // It has its own line that says what it is doing.
+          showTogether(result);
           text.textContent = 'Check another';
         } finally {
           status.textContent = 'Take a photo in the shop and compare it with your clothes.';

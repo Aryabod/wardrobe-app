@@ -65,6 +65,7 @@ function wrong(outfit, { weather, occasion, style }) {
   return [
     average < 17 && has('shorts', 'sandals', 'tank-top') && 'bare in the cold',
     average < 15 && !has('shirt', 'top', 'sweater', 'sweatshirt', 'hoodie', 'cardigan', 'blazer') && 'only short sleeves in the cold',
+    average < 8 && !has('sweater', 'sweatshirt', 'hoodie', 'cardigan', 'vest', 'blazer') && 'nothing warm under the coat',
     weather.minC < 3 && !has('coat') && 'no warm coat in the frost',
     weather.maxC > 25 && has('coat', 'sweater', 'hoodie') && 'too warm in the heat',
     average > 14 && has('coat') && 'a winter coat on a mild day',

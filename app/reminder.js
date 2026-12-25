@@ -1,5 +1,5 @@
 import { calendar } from './platform.js';
-import { state, changeDaily, typedItems } from './store.js';
+import { state, changeDaily, hereItems } from './store.js';
 import { addDays, localDate, nextSaturday } from './core/dates.js';
 import { ironingList } from './core/ironing.js';
 import { itemName } from './core/vocabulary.js';
@@ -8,7 +8,7 @@ const TITLE = 'Ironing';
 // Lets the app find its own event again, for example from another device.
 const MARK = 'Kept up to date by the Wardrobe app';
 
-export const toIron = () => ironingList(typedItems(), localDate(), state.settings.limits);
+export const toIron = () => ironingList(hereItems(), localDate(), state.settings.limits);
 
 // What the calendar should say now.
 function wanted() {

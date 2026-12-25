@@ -385,8 +385,8 @@ test('the wardrobe counts as loaded only after the server answered for every par
     heard[path]({ docs: rows.map((row) => ({ id: row.id, data: () => row })), data: () => undefined, metadata: { fromCache } });
     return store.state.ready;
   };
-  const answers = [send('items', []), send('lookbook', []), send('settings/main', []), send('daily', [], true), send('daily', [{ id: 'today', occasion: 'office' }])];
-  assert.deepEqual(answers, [false, false, false, false, true]);
+  const answers = [send('items', []), send('lookbook', []), send('diary', []), send('settings/main', []), send('daily', [], true), send('daily', [{ id: 'today', occasion: 'office' }])];
+  assert.deepEqual(answers, [false, false, false, false, false, true]);
   assert.equal(store.state.daily.today.occasion, 'office');
   assert.ok(store.state.settings.occasions.office, 'a new user starts from the defaults');
   store.state.ready = false;
@@ -423,4 +423,18 @@ test('a photo that was missing comes back from a complete backup, without touchi
   await loadBackup(file({ p: 'data:image/jpeg;base64,AA==' }), () => {});
   assert.deepEqual([docs['items/b2'].photo, docs['items/b2'].wears], ['photo1', 5]);
   Object.assign(store.state, { ready: false, items: [] });
+});
+
+test('a backup adds the diary outfits that are missing on a day, and leaves the others', async () => {
+  const { loadBackup } = await import('../app/backup.js');
+  const outfits = { a: { ids: ['x'], title: 'old' }, b: { ids: ['y'], title: 'old' } };
+  const file = new Blob([JSON.stringify({ app: 'wardrobe', version: 1, items: [], diary: [{ id: '2026-12-20', outfits }, { id: '2026-12-21', outfits }] })]);
+  docs['diary/2026-12-20'] = { outfits: { a: { ids: ['z'], title: 'new' } } };
+  docs['diary/2026-12-21'] = { outfits: {} };
+  Object.assign(store.state, { ready: true, diary: ['2026-12-20', '2026-12-21'].map((id) => ({ id, ...docs[`diary/${id}`] })) });
+  assert.equal((await loadBackup(file, () => {})).added, 2);
+  assert.deepEqual(['2026-12-20', '2026-12-21'].map((id) => Object.values(docs[`diary/${id}`].outfits).map(({ title }) => title).sort()), [['new', 'old'], ['old', 'old']]);
+  store.state.diary = ['2026-12-20', '2026-12-21'].map((id) => ({ id, ...docs[`diary/${id}`] }));
+  assert.equal((await loadBackup(file, () => {})).added, 0);
+  Object.assign(store.state, { ready: false, diary: [] });
 });

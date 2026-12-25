@@ -1,7 +1,8 @@
-import { $, h, capital, euro, label, problem, run } from '../ui.js';
-import { bar, openForm, readWears, showWears, textField, wearChoice } from '../sheets.js';
-import { state, changeSetting } from '../store.js';
-import { choose, todayPlan } from '../stylist.js';
+import { $, h, capital, euro, label, problem, run, titleOf, twoTap } from '../ui.js';
+import { bar, choice, openForm, readWears, showWears, textField, wearChoice } from '../sheets.js';
+import { state, changeSetting, typedItems } from '../store.js';
+import { bannedPairs } from '../core/outfits.js';
+import { allowPair, choose, todayPlan } from '../stylist.js';
 import { saveBackup, loadBackup } from '../backup.js';
 import { TYPES, FORMALITY, typeName } from '../core/vocabulary.js';
 import { TYPE_GROUPS } from './items.js';
@@ -136,6 +137,39 @@ function budgets() {
   });
 }
 
+function warmth() {
+  const text = (value) => (Number(value) ? `Dress me ${Math.abs(value)}° ${value > 0 ? 'warmer' : 'cooler'}` : 'Like most people');
+  const el = choice({
+    id: 'feels-cold',
+    title: 'How warm',
+    groups: [{ values: ['3', '2', '1', '0', '-1', '-2', '-3'] }],
+    text,
+    onchange: () => save(el, 'feelsCold', () => Number(el.value)),
+  });
+  return {
+    el: section('Warmth', 'Changes by itself when you say twice in a row that you were too cold or too warm.', h('div', { className: 'group' }, el)),
+    render: () => { if (!el.disabled) el.value = String(state.settings.feelsCold); },
+  };
+}
+
+function never() {
+  const list = h('ul');
+  const el = section('Never together', 'Pairs you do not want to see in one outfit.', h('div', { className: 'group' }, list));
+  return {
+    el,
+    render: () => {
+      const pairs = bannedPairs(typedItems());
+      el.hidden = !pairs.length;
+      // Drawn again only when a pair changed, or the first of two taps would be lost.
+      const now = JSON.stringify(pairs.map((pair) => pair.map((item) => [item.id, titleOf(item)])));
+      if (list.dataset.now === now) return;
+      list.dataset.now = now;
+      list.replaceChildren(...pairs.map((pair) => h('li', { className: 'row' }, h('span', { textContent: pair.map(titleOf).join(' + ') }),
+        twoTap({ className: 'text danger', textContent: 'Remove' }, 'Tap again', () => allowPair(pair)))));
+    },
+  };
+}
+
 function limits() {
   const usual = (type) => TYPES[type].limit;
   const groups = TYPE_GROUPS
@@ -223,7 +257,7 @@ export function setupSettings() {
     onchange: () => save(city, 'city', () => city.value.trim()),
     onkeydown: ({ key }) => { if (key === 'Enter') city.blur(); },
   });
-  sections = [occasions(), styles(), budgets(), limits()];
+  sections = [occasions(), styles(), warmth(), never(), budgets(), limits()];
   $('settings').append(
     bar('settings-title', 'Settings', $('settings')),
     el,

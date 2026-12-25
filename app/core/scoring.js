@@ -2,6 +2,7 @@
 import { TYPES, FORMALITY, QUIET, SEASONS, STYLES } from './vocabulary.js';
 import { daysBetween, season } from './dates.js';
 import { kindOf } from './examples.js';
+import { isCreased } from './ironing.js';
 
 const COLD = 10;
 const HOT = 25;
@@ -9,6 +10,7 @@ const HOT = 25;
 const CHILLY = 15;
 const BARE = 17;
 const MILD = 14;
+const LAYERS = 8;
 const FREEZING = 5;
 const TOO_WARM = 21;
 const WIDE_SWING = 8;
@@ -29,6 +31,8 @@ export const isRainy = (weather) => weather.rainChance > RAIN_LIKELY;
 export const isCold = (weather) => weather.minC < COLD;
 // Too cold for short sleeves under a coat.
 export const isChilly = (weather) => (weather.minC + weather.maxC) / 2 < CHILLY;
+// Too cold for only a shirt under a coat.
+export const needsLayer = (weather) => (weather.minC + weather.maxC) / 2 < LAYERS;
 export const isHot = (weather) => weather.maxC > HOT;
 
 function tempFit(item, temp) {
@@ -93,7 +97,9 @@ export function scoreItem(item, { weather, allowed, today }) {
   return weatherScore(item, weather)
     * formalityScore(item, allowed)
     * seasonScore(item, today, weather)
-    * recencyScore(item, today);
+    * recencyScore(item, today)
+    // Ironed clothes first, but a creased shirt is better than none.
+    * (isCreased(item, today) ? 0.6 : 1);
 }
 
 // Styles added by hand have no rules, so everything suits them.

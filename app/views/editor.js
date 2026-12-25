@@ -1,9 +1,10 @@
-import { $, h, label, picture, say, titleOf, updatePicture, run, twoTap } from '../ui.js';
+import { $, h, label, openTab, picture, say, titleOf, updatePicture, run, twoTap } from '../ui.js';
 import { bar, choice, fill, readWears, showWears, wearChoice } from '../sheets.js';
 import { EXAMPLES, exampleOf, pickedExample } from '../core/examples.js';
-import { state, addOwnPhoto, changeItem, cutItem, removeItem, uncutItem, washItems, wearItem } from '../store.js';
+import { state, addOwnPhoto, changeItem, cutItem, removeItem, soilItems, uncutItem, washItems, wearItem } from '../store.js';
 import { WARMTH, FORMALITY, SEASONS, COLOURS, typeName } from '../core/vocabulary.js';
-import { wearLimit } from '../core/laundry.js';
+import { inLaundry, wearLimit } from '../core/laundry.js';
+import { choose, todayPlan, wornFor } from '../stylist.js';
 import { TYPE_GROUPS, wearText } from './items.js';
 import { EXTRA_LOOKS, photoLink, readLook, showLook, versionFinder } from './versions.js';
 
@@ -47,6 +48,21 @@ export function openEditor(id) {
   const washed = h('button', {
     textContent: 'Mark washed',
     onclick: () => run(washed, async () => { if (await washItems([id])) throw new Error('Could not be saved. Try again.'); }),
+  });
+  const around = h('button', {
+    id: 'edit-around',
+    textContent: 'Build an outfit with this',
+    onclick: () => run(around, async () => {
+      if (wornFor(todayPlan())) throw new Error('Today already has a worn outfit. Tap Undo there first, or pick another occasion.');
+      await choose({ base: id });
+      $('editor').close();
+      openTab('today');
+    }),
+  });
+  const dirty = h('button', {
+    id: 'edit-dirty',
+    textContent: 'Put in laundry',
+    onclick: () => run(dirty, async () => { if (await soilItems([id])) throw new Error('Could not be saved. Try again.'); }),
   });
   const remove = twoTap({ className: 'danger', textContent: 'Delete item' }, 'Tap again to delete the item and its photo', async () => {
     await removeItem(find());
@@ -113,6 +129,9 @@ export function openEditor(id) {
     !item.photo && h('div', { id: 'edit-finder' }, h('div', { id: 'edit-link' }), versionFinder(() => ({ ...find(), name: name.value.trim() }), (version) => changeItem(id, (stored) => ({ ...stored, ...version })))),
     h('p', { id: 'edit-wears', className: 'soft label' }),
     h('div', { className: 'actions' }, wore, washed),
+    h('div', { className: 'group' }, around, dirty, h('label', { className: 'row' },
+      h('span', {}, 'Not here right now', h('small', { textContent: 'Lent out, stored or at the tailor' })),
+      h('input', { type: 'checkbox', className: 'switch', id: 'edit-away', onchange: ({ target }) => set(target, 'away', target.checked) }))),
     h('div', { className: 'group' },
       h('label', { className: 'row name' }, h('span', { textContent: 'Name' }), name),
       pick('type', { title: 'Type', groups: TYPE_GROUPS, text: (type) => label(typeName(type)) }),
@@ -149,6 +168,9 @@ export function renderEditor() {
   $('editor-title').textContent = titleOf(item);
   $('edit-wears').textContent = [wearText(item), item.totalWears && `${item.totalWears} in total`].filter(Boolean).join(', ');
   $('edit-wore').disabled = !item.type;
+  const usable = Boolean(item.type) && !item.away && !inLaundry(item, state.settings.limits);
+  $('edit-around').hidden = !usable;
+  $('edit-dirty').hidden = !usable || wearLimit(item, state.settings.limits) === null;
   const show = (id, prop, value) => { if (!$(id).matches(':disabled')) $(id)[prop] = value; };
   for (const key of ['type', 'colour', 'warmth', 'formality']) show(`edit-${key}`, 'value', item[key] ?? '');
   for (const key of Object.keys(EXTRA_LOOKS)) show(`edit-${key}`, 'value', showLook(item[key]));
@@ -166,6 +188,7 @@ export function renderEditor() {
   }
   for (const season of SEASONS) show(`edit-${season}`, 'checked', item.seasons.includes(season));
   show('edit-ironing', 'checked', item.needsIroning);
+  show('edit-away', 'checked', item.away === true);
   if ($('edit-cut')) show('edit-cut', 'checked', Boolean(item.cut));
   updatePicture($('edit-photo'), item);
   if ($('edit-caption')) $('edit-caption').textContent = exampleOf(item) ? 'Example photo' : 'No photo yet';
